@@ -2,123 +2,218 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NixFrame Settings</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NixFrame</title>
   <style>
     :root {
-      --bg: #0f131a;
-      --card: #171d27;
-      --border: #283142;
-      --text: #e8edf5;
-      --muted: #93a1b7;
+      --bg: #0b0e14;
+      --surface: #151a23;
+      --surface-2: #1c2330;
+      --border: #273042;
+      --divider: rgba(255, 255, 255, 0.08);
+      --text: #f0f4fa;
+      --muted: #8f9db3;
       --accent: #4f8cff;
       --accent-hover: #3b78eb;
-      --ok: #2ecc71;
-      --warn: #f39c12;
-      --err: #e74c3c;
+      --ok: #30d158;
+      --warn: #ff9f0a;
+      --err: #ff453a;
+      --radius: 14px;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      line-height: 1.45;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      line-height: 1.4;
+      padding-bottom: calc(82px + env(safe-area-inset-bottom));
     }
-    .wrap {
-      max-width: 880px;
+
+    /* Sticky Mobile App Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(11, 14, 20, 0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--divider);
+    }
+    .topbar-inner {
+      max-width: 680px;
       margin: 0 auto;
-      padding: 20px 16px 60px;
-    }
-    header {
+      padding: 12px 16px;
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 10px;
+      min-height: 56px;
     }
-    h1 { margin: 0; font-size: 1.5rem; }
-    .sub { color: var(--muted); font-size: 0.9rem; }
-    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .topbar-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .wrap {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px 16px 24px;
+    }
 
     .btn {
-      background: #232c3b;
+      background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 9px 14px;
-      border-radius: 8px;
-      font-size: 0.9rem;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 500;
       cursor: pointer;
       text-decoration: none;
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
+      transition: background 0.15s ease, transform 0.1s ease;
     }
-    .btn:hover { background: #2d384b; }
-    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    .btn-primary:hover { background: var(--accent-hover); }
-
-    .banner-warn {
-      background: rgba(243, 156, 18, 0.14);
-      border: 1px solid rgba(243, 156, 18, 0.35);
-      color: #ffd080;
-      padding: 12px 14px;
-      border-radius: 10px;
-      margin-bottom: 16px;
-      font-size: 0.9rem;
-      display: none;
-    }
-
-    .status-bar {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-    .stat {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-    }
-    .stat-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat-val { font-size: 1.05rem; font-weight: 600; margin-top: 3px; }
-    .pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 0.8rem;
+    .btn:active { transform: scale(0.98); }
+    .btn:hover { background: #263042; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
       font-weight: 600;
     }
-    .pill-ok { background: rgba(46, 204, 113, 0.16); color: var(--ok); }
-    .pill-warn { background: rgba(243, 156, 18, 0.16); color: var(--warn); }
-    .pill-err { background: rgba(231, 76, 60, 0.16); color: var(--err); }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-back {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      padding: 6px 8px 6px 2px;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .btn-back:hover { background: rgba(79, 140, 255, 0.12); }
+    .btn-danger {
+      color: #ff6961;
+      border-color: rgba(255, 69, 58, 0.35);
+      background: rgba(255, 69, 58, 0.1);
+    }
 
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 16px;
-    }
-    .card h2 {
-      margin: 0 0 14px;
-      font-size: 1.08rem;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 8px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-    }
-    label {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      font-size: 0.86rem;
+    /* Grouped Phone-Style List Cards */
+    .section-label {
       color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 0 12px;
+      margin: 18px 0 7px;
+    }
+    .section-label:first-child { margin-top: 4px; }
+
+    .group-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .group-pad {
+      padding: 14px 16px;
+    }
+
+    /* Menu Row (iOS/Android Settings style) */
+    .menu-row {
+      width: 100%;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--divider);
+      color: var(--text);
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.12s ease;
+    }
+    .menu-row:last-child { border-bottom: none; }
+    .menu-row:hover { background: rgba(255, 255, 255, 0.03); }
+    .menu-row:active { background: rgba(255, 255, 255, 0.06); }
+
+    .row-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: #fff;
+    }
+    .ic-blue { background: #2f7cf6; }
+    .ic-teal { background: #14b8a6; }
+    .ic-purple { background: #8b5cf6; }
+    .ic-pink { background: #ec4899; }
+    .ic-amber { background: #f59e0b; }
+    .ic-green { background: #22c55e; }
+    .ic-slate { background: #64748b; }
+
+    .row-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .row-title {
+      font-size: 0.96rem;
+      font-weight: 600;
+    }
+    .row-sub {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chevron {
+      color: var(--muted);
+      font-size: 1.2rem;
+      line-height: 1;
+      opacity: 0.7;
+    }
+
+    /* Form Rows inside Drill-in Pages */
+    .field-row {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .field-row:last-child { border-bottom: none; }
+
+    .field-label {
+      display: block;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
     }
     input[type="text"],
     input[type="password"],
@@ -126,44 +221,149 @@
     input[type="time"],
     input[type="url"],
     select {
-      background: #10151e;
+      background: #0e121a;
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
+      border-radius: 10px;
+      padding: 10px 12px;
       font-size: 0.95rem;
       width: 100%;
+      font-family: inherit;
     }
     input[type="color"] {
-      height: 39px;
+      height: 40px;
       width: 100%;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      background: #10151e;
+      border-radius: 10px;
+      background: #0e121a;
       padding: 3px;
     }
-    .check-row {
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+
+    /* Mobile Toggle Switch Row */
+    .switch-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      color: var(--text);
-      font-size: 0.92rem;
-      padding-top: 8px;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--divider);
+      cursor: pointer;
     }
+    .switch-row:last-child { border-bottom: none; }
+    .switch-text { font-size: 0.95rem; font-weight: 500; }
+    .switch-hint { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 48px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #2c3547;
+      border-radius: 999px;
+      transition: 0.2s ease;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      top: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: 0.2s ease;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+    .switch input:checked + .slider {
+      background: var(--ok);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    /* Quick Home Hero & Grid */
+    .hero-card {
+      background: linear-gradient(145deg, #1a2334 0%, #131822 100%);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .hero-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .hero-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .hero-actions .btn {
+      padding: 10px 8px;
+      font-size: 0.84rem;
+      flex-direction: column;
+      gap: 4px;
+      text-align: center;
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-val { font-size: 1rem; font-weight: 600; margin-top: 4px; }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .pill-ok { background: rgba(48, 209, 88, 0.16); color: var(--ok); }
+    .pill-warn { background: rgba(255, 159, 10, 0.16); color: var(--warn); }
+    .pill-err { background: rgba(255, 69, 58, 0.16); color: var(--err); }
+
     .days-row {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      margin-top: 6px;
+      margin-top: 4px;
     }
     .day-chip {
-      padding: 5px 10px;
-      border-radius: 7px;
+      padding: 7px 11px;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      background: #10151e;
+      background: #0e121a;
       color: var(--muted);
       cursor: pointer;
       font-size: 0.82rem;
+      font-weight: 500;
     }
     .day-chip.active {
       background: var(--accent);
@@ -171,73 +371,48 @@
       color: #fff;
       font-weight: 600;
     }
+
+    .banner-warn {
+      background: rgba(255, 159, 10, 0.14);
+      border: 1px solid rgba(255, 159, 10, 0.35);
+      color: #ffd080;
+      padding: 11px 14px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+      display: none;
+    }
     .note {
       margin-top: 10px;
-      padding: 10px 12px;
-      border-radius: 8px;
+      padding: 11px 13px;
+      border-radius: 11px;
       background: rgba(79, 140, 255, 0.1);
       border: 1px solid rgba(79, 140, 255, 0.25);
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       color: #c9dcff;
     }
     .error-box {
-      margin-top: 10px;
-      margin-bottom: 14px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: rgba(231, 76, 60, 0.14);
-      border: 1px solid rgba(231, 76, 60, 0.35);
+      margin-bottom: 12px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: rgba(255, 69, 58, 0.14);
+      border: 1px solid rgba(255, 69, 58, 0.35);
       color: #ffb8b0;
       font-size: 0.85rem;
       display: none;
     }
-    #toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: #1f2937;
-      border: 1px solid var(--border);
-      color: #fff;
-      padding: 10px 16px;
-      border-radius: 10px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
-      opacity: 0;
-      transform: translateY(10px);
-      transition: all 0.2s ease;
-      pointer-events: none;
-      z-index: 100;
-    }
-    #toast.show { opacity: 1; transform: translateY(0); }
-    .hidden { display: none; }
 
-    .tabs {
-      display: flex;
-      gap: 8px;
-      margin-bottom: 16px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 10px;
+    /* System Meters & Log */
+    .meter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
     }
-    .tab-btn {
-      background: transparent;
-      color: var(--muted);
-      border: 1px solid transparent;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-size: 0.94rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .tab-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
-    .tab-btn.active {
-      background: #232c3b;
-      color: var(--text);
-      border-color: var(--border);
-    }
-
     .meter-card {
-      background: #10151e;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius);
       padding: 14px;
     }
     .meter-head {
@@ -246,12 +421,12 @@
       align-items: baseline;
       margin-bottom: 8px;
     }
-    .meter-title { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .meter-val { font-size: 1.25rem; font-weight: 700; }
+    .meter-title { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .meter-val { font-size: 1.2rem; font-weight: 700; }
     .meter-track {
       width: 100%;
-      height: 8px;
-      background: #1f2735;
+      height: 7px;
+      background: #232b3b;
       border-radius: 999px;
       overflow: hidden;
       margin-bottom: 8px;
@@ -265,25 +440,25 @@
     }
     .meter-fill.warn { background: var(--warn); }
     .meter-fill.err { background: var(--err); }
-    .meter-sub { color: var(--muted); font-size: 0.82rem; }
+    .meter-sub { color: var(--muted); font-size: 0.8rem; }
 
     .log-toolbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       margin-bottom: 10px;
     }
     .log-box {
-      background: #0a0d12;
+      background: #080a0f;
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: 12px;
       padding: 12px;
-      height: 360px;
+      height: 340px;
       overflow-y: auto;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       line-height: 1.5;
     }
     .log-line {
@@ -298,391 +473,663 @@
     .log-lvl-WARNING { color: #fbbf24; font-weight: 600; }
     .log-lvl-ERROR, .log-lvl-CRITICAL { color: #f87171; font-weight: 700; }
     .log-lvl-DEBUG { color: #94a3b8; }
+
+    /* Fixed Mobile Bottom Tab Bar */
+    .bottom-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 45;
+      background: rgba(17, 21, 30, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1px solid var(--divider);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .bottom-nav-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .nav-item {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 9px 6px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .nav-item.active { color: var(--accent); }
+
+    #toast {
+      position: fixed;
+      bottom: calc(82px + env(safe-area-inset-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: #232b3a;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transition: all 0.2s ease;
+      pointer-events: none;
+      z-index: 100;
+      font-size: 0.88rem;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1>NixFrame Control</h1>
-        <div class="sub">Access URLs: <span id="mdns-url">loading...</span></div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <button class="btn btn-back hidden" id="btn-back" type="button" onclick="openSettingsMenu()">&#8249; Settings</button>
+        <div class="topbar-title" id="topbar-title">NixFrame</div>
       </div>
-      <div class="actions">
-        <a class="btn" href="/display?preview=1" target="_blank">Preview Slideshow</a>
-        <button class="btn" id="btn-sync" type="button">Sync Now</button>
-        <button class="btn" id="btn-power-toggle" type="button">Screen: --</button>
-        <button class="btn btn-primary" id="btn-save" type="button">Save &amp; Apply</button>
-        <button class="btn" id="btn-logout" type="button">Log Out</button>
+      <div class="topbar-actions">
+        <a class="btn" href="/display?preview=1" target="_blank">Preview</a>
+        <button class="btn btn-primary" id="btn-save" type="button">Save</button>
       </div>
-    </header>
+    </div>
+  </header>
 
+  <main class="wrap">
     <div class="banner-warn" id="default-pw-banner">
-      You are currently using the default admin password (<code>nixframe</code>). Please set a custom password below.
+      Default password (<code>nixframe</code>) is active. Tap <strong>Settings &#8250; Security &amp; Access</strong> to change it.
     </div>
-    <div class="note" id="setup-pending-banner" style="display:none;margin-bottom:16px;margin-top:0;">
-      The frame display is currently showing the <strong>First-Time Setup URL screen</strong>. Click <strong>Save &amp; Apply</strong> to start the slideshow on the Pi display (or click <strong>Preview Slideshow</strong> to preview in a browser tab).
+    <div class="note" id="setup-pending-banner" style="display:none;margin-bottom:12px;margin-top:0;">
+      First-Time Setup screen is visible on the Pi display. Tap <strong>Save</strong> once ready to launch the slideshow.
     </div>
-
-    <div class="status-bar">
-      <div class="stat">
-        <div class="stat-label">Sync Status</div>
-        <div class="stat-val" id="stat-sync">--</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Playlist / Cached</div>
-        <div class="stat-val" id="stat-photos">--</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Display Power</div>
-        <div class="stat-val" id="stat-power">--</div>
-      </div>
-      <div class="stat">
-        <div class="stat-label">Last Sync</div>
-        <div class="stat-val" id="stat-last-sync">--</div>
-      </div>
-    </div>
-
     <div class="error-box" id="sync-error"></div>
 
-    <div class="tabs">
-      <button class="tab-btn active" id="tab-btn-settings" type="button" onclick="switchTab('settings')">Settings</button>
-      <button class="tab-btn" id="tab-btn-system" type="button" onclick="switchTab('system')">System Status &amp; Logs</button>
-    </div>
+    <!-- TAB 1: HOME / QUICK CONTROL -->
+    <section id="tab-home">
+      <div class="hero-card">
+        <div class="hero-top">
+          <div>
+            <div style="font-size:0.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Frame Status</div>
+            <div style="font-size:1.15rem;font-weight:700;margin-top:2px;" id="hero-summary">Loading...</div>
+          </div>
+          <div id="stat-sync"><span class="pill pill-ok">IDLE</span></div>
+        </div>
+        <div class="hero-actions">
+          <button class="btn" id="btn-sync" type="button">
+            <span>&#8635;</span>
+            <span>Sync Now</span>
+          </button>
+          <button class="btn" id="btn-power-toggle" type="button">
+            <span>&#9211;</span>
+            <span id="btn-power-text">Screen</span>
+          </button>
+          <a class="btn" href="/display?preview=1" target="_blank">
+            <span>&#9654;</span>
+            <span>Preview</span>
+          </a>
+        </div>
+      </div>
 
-    <div id="tab-settings">
-    <form id="settings-form">
-      <section class="card">
-        <h2>Photo Source &amp; Sync</h2>
-        <div class="grid">
-          <label>
-            Source Mode
-            <select id="src-mode">
-              <option value="demo">Demo (Sample Art &amp; Aspect Ratios)</option>
-              <option value="nixplay">Nixplay Cloud Account</option>
-              <option value="local">Local Folder (or rclone / Syncthing)</option>
-            </select>
-          </label>
-          <label>
-            Sync Interval
-            <select id="src-interval">
-              <option value="60">Every 1 hour</option>
-              <option value="180">Every 3 hours</option>
-              <option value="360">Every 6 hours</option>
-              <option value="720">Every 12 hours</option>
-              <option value="1440">Once a day</option>
-            </select>
-          </label>
-          <label>
-            Download Rate Limit
-            <select id="src-delay">
-              <option value="0.5">Fast (0.5s / photo)</option>
-              <option value="1.5">Balanced (1.5s / photo)</option>
-              <option value="3">Gentle (3s / photo)</option>
-              <option value="5">Very Gentle (5s / photo)</option>
-            </select>
-          </label>
-          <label>
-            Photos to Include
-            <select id="src-max">
-              <option value="25">Most recent 25</option>
-              <option value="50">Most recent 50</option>
-              <option value="100">Most recent 100</option>
-              <option value="200">Most recent 200</option>
-              <option value="500">Most recent 500</option>
-              <option value="0">All photos</option>
-            </select>
-          </label>
-          <label>
-            Playback Order
-            <select id="src-sort">
-              <option value="newest">Newest first</option>
-              <option value="oldest">Oldest first</option>
-              <option value="shuffle">Shuffle (within recent limit)</option>
-              <option value="album">Album order</option>
-            </select>
-          </label>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-label">Playlist / Cached</div>
+          <div class="stat-val" id="stat-photos">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Display Power</div>
+          <div class="stat-val" id="stat-power">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Last Sync</div>
+          <div class="stat-val" id="stat-last-sync">--</div>
+        </div>
+        <div class="stat">
+          <div class="stat-label">Network URL</div>
+          <div class="stat-val" style="font-size:0.85rem;word-break:break-all;" id="home-url">--</div>
+        </div>
+      </div>
+
+      <div class="section-label">Quick Shortcuts</div>
+      <div class="group-card">
+        <button class="menu-row" type="button" onclick="jumpToSetting('source')">
+          <div class="row-icon ic-blue">&#128247;</div>
+          <div class="row-body">
+            <div class="row-title">Photo &amp; Video Source</div>
+            <div class="row-sub" id="quick-sub-source">--</div>
+          </div>
+          <span class="chevron">&#8250;</span>
+        </button>
+        <button class="menu-row" type="button" onclick="jumpToSetting('slideshow')">
+          <div class="row-icon ic-purple">&#10024;</div>
+          <div class="row-body">
+            <div class="row-title">Slideshow &amp; Transitions</div>
+            <div class="row-sub" id="quick-sub-slideshow">--</div>
+          </div>
+          <span class="chevron">&#8250;</span>
+        </button>
+        <button class="menu-row" type="button" onclick="jumpToSetting('power')">
+          <div class="row-icon ic-amber">&#9728;</div>
+          <div class="row-body">
+            <div class="row-title">Screen Schedule &amp; Power</div>
+            <div class="row-sub" id="quick-sub-power">--</div>
+          </div>
+          <span class="chevron">&#8250;</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- TAB 2: MOBILE-STYLE SETTINGS -->
+    <section id="tab-settings" class="hidden">
+      <!-- Grouped Settings Overview Menu -->
+      <div id="settings-menu">
+        <div class="section-label">Media &amp; Sync</div>
+        <div class="group-card">
+          <button class="menu-row" type="button" onclick="openSettingDetail('source', 'Photo & Video Source')">
+            <div class="row-icon ic-blue">&#128247;</div>
+            <div class="row-body">
+              <div class="row-title">Photo &amp; Video Source</div>
+              <div class="row-sub" id="sub-source">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('sync', 'Sync & Filtering')">
+            <div class="row-icon ic-teal">&#8635;</div>
+            <div class="row-body">
+              <div class="row-title">Sync &amp; Filtering</div>
+              <div class="row-sub" id="sub-sync">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
         </div>
 
-        <div id="local-fields" class="grid hidden" style="margin-top:14px;">
-          <label>
-            Local Photos Folder Path
-            <input type="text" id="src-local-dir" placeholder="data/local_photos" />
-          </label>
+        <div class="section-label">Display &amp; Playback</div>
+        <div class="group-card">
+          <button class="menu-row" type="button" onclick="openSettingDetail('slideshow', 'Slideshow & Transitions')">
+            <div class="row-icon ic-purple">&#10024;</div>
+            <div class="row-body">
+              <div class="row-title">Slideshow &amp; Transitions</div>
+              <div class="row-sub" id="sub-slideshow">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('video', 'Video & Audio')">
+            <div class="row-icon ic-pink">&#127909;</div>
+            <div class="row-body">
+              <div class="row-title">Video &amp; Audio</div>
+              <div class="row-sub" id="sub-video">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('clock', 'Clock & Date Overlay')">
+            <div class="row-icon ic-green">&#128339;</div>
+            <div class="row-body">
+              <div class="row-title">Clock &amp; Date Overlay</div>
+              <div class="row-sub" id="sub-clock">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
         </div>
 
-        <div id="nixplay-fields" class="hidden" style="margin-top:14px;">
-          <div class="grid">
-            <label>
-              Nixplay Email
-              <input type="text" id="np-email" placeholder="you@example.com" />
+        <div class="section-label">Device &amp; Security</div>
+        <div class="group-card">
+          <button class="menu-row" type="button" onclick="openSettingDetail('power', 'Screen Schedule & Power')">
+            <div class="row-icon ic-amber">&#9728;</div>
+            <div class="row-body">
+              <div class="row-title">Screen Schedule &amp; Power</div>
+              <div class="row-sub" id="sub-power">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('security', 'Security & Access')">
+            <div class="row-icon ic-slate">&#128274;</div>
+            <div class="row-body">
+              <div class="row-title">Security &amp; Access</div>
+              <div class="row-sub" id="sub-security">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Drill-in Form Pages (all fields stay in DOM for single clean Save) -->
+      <form id="settings-form" class="hidden">
+        <!-- DETAIL: SOURCE -->
+        <div id="detail-source" class="setting-detail hidden">
+          <div class="section-label">Source Selection</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="src-mode">Source Mode</label>
+              <select id="src-mode">
+                <option value="demo">Demo (Sample Art &amp; Aspect Ratios)</option>
+                <option value="nixplay">Nixplay Cloud Account</option>
+                <option value="local">Local Folder (or rclone / Syncthing)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="local-fields" class="hidden">
+            <div class="section-label">Local Folder</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="src-local-dir">Photos &amp; Videos Folder Path</label>
+                <input type="text" id="src-local-dir" placeholder="data/local_photos" />
+              </div>
+            </div>
+          </div>
+
+          <div id="nixplay-fields" class="hidden">
+            <div class="section-label">Nixplay Credentials</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="np-email">Nixplay Email</label>
+                <input type="text" id="np-email" placeholder="you@example.com" />
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="np-password">Nixplay Password</label>
+                <input type="password" id="np-password" placeholder="••••••••" />
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="np-album">Playlist / Album Name or ID</label>
+                <input type="text" id="np-album" placeholder="Family Album" />
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="np-cookie">Session Cookie or Bearer Token (Optional Fallback)</label>
+                <input type="password" id="np-cookie" placeholder="Paste Cookie or Bearer token if login is blocked" />
+              </div>
+              <div class="field-row">
+                <button class="btn" id="btn-test-nixplay" type="button" style="width:100%;">
+                  Test Nixplay Login &amp; List Playlists
+                </button>
+              </div>
+            </div>
+            <div id="np-albums-list" class="note hidden"></div>
+            <div class="note">
+              Nixplay has no official public API. If login or sync fails, open the <strong>System</strong> tab to view exact HTTP diagnostics.
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAIL: SYNC & FILTERING -->
+        <div id="detail-sync" class="setting-detail hidden">
+          <div class="section-label">Schedule &amp; Rate Limit</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="src-interval">Sync Interval</label>
+              <select id="src-interval">
+                <option value="60">Every 1 hour</option>
+                <option value="180">Every 3 hours</option>
+                <option value="360">Every 6 hours</option>
+                <option value="720">Every 12 hours</option>
+                <option value="1440">Once a day</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="src-delay">Download Rate Limit</label>
+              <select id="src-delay">
+                <option value="0.5">Fast (0.5s / item)</option>
+                <option value="1.5">Balanced (1.5s / item)</option>
+                <option value="3">Gentle (3s / item)</option>
+                <option value="5">Very Gentle (5s / item)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section-label">Album Selection</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="src-max">Items to Include</label>
+              <select id="src-max">
+                <option value="25">Most recent 25</option>
+                <option value="50">Most recent 50</option>
+                <option value="100">Most recent 100</option>
+                <option value="200">Most recent 200</option>
+                <option value="500">Most recent 500</option>
+                <option value="0">All items</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="src-sort">Playback Order</label>
+              <select id="src-sort">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+                <option value="shuffle">Shuffle (within recent limit)</option>
+                <option value="album">Album order</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAIL: SLIDESHOW & TRANSITIONS -->
+        <div id="detail-slideshow" class="setting-detail hidden">
+          <div class="section-label">Timing &amp; Transitions</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="ss-duration">Photo Display Duration (seconds)</label>
+              <input type="number" id="ss-duration" min="2" max="3600" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-transition">Transition Effect</label>
+              <select id="ss-transition">
+                <option value="crossfade">Crossfade</option>
+                <option value="ken-burns">Ken Burns (Slow Pan &amp; Zoom)</option>
+                <option value="slide-left">Slide Left</option>
+                <option value="slide-right">Slide Right</option>
+                <option value="slide-up">Slide Up</option>
+                <option value="zoom-in">Zoom In</option>
+                <option value="zoom-out">Zoom Out</option>
+                <option value="blur">Blur Dissolve</option>
+                <option value="flip">3D Flip</option>
+                <option value="random">Randomize Every Slide</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-trans-ms">Transition Speed (ms)</label>
+              <input type="number" id="ss-trans-ms" min="150" max="5000" step="50" />
+            </div>
+          </div>
+
+          <div class="section-label">Aspect Ratio &amp; Captions</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="ss-fit">Mismatched Aspect Ratio Mode</label>
+              <select id="ss-fit">
+                <option value="blur-fill">Blur Fill (Blurred backdrop + full photo)</option>
+                <option value="contain">Fit / Letterbox (Show entire photo)</option>
+                <option value="cover">Fill / Crop (Edge-to-edge)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-bg">Letterbox Background Color</label>
+              <input type="color" id="ss-bg" />
+            </div>
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Show Photo Title &amp; Date</div>
+                <div class="switch-hint">Subtle caption pill in the bottom-left corner</div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="ss-caption" />
+                <span class="slider"></span>
+              </span>
             </label>
-            <label>
-              Nixplay Password
-              <input type="password" id="np-password" placeholder="••••••••" />
+          </div>
+        </div>
+
+        <!-- DETAIL: VIDEO & AUDIO -->
+        <div id="detail-video" class="setting-detail hidden">
+          <div class="section-label">Video Playback</div>
+          <div class="group-card">
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Play Videos from Album</div>
+                <div class="switch-hint">Videos play to completion before advancing</div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="ss-include-videos" />
+                <span class="slider"></span>
+              </span>
             </label>
-            <label>
-              Album Name or ID
-              <input type="text" id="np-album" placeholder="Family Album" />
+            <div class="field-row">
+              <label class="field-label" for="ss-video-vol">Video Volume: <strong id="ss-vol-label">50%</strong></label>
+              <input type="range" id="ss-video-vol" min="0" max="100" step="5" />
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAIL: CLOCK & DATE -->
+        <div id="detail-clock" class="setting-detail hidden">
+          <div class="section-label">Visibility</div>
+          <div class="group-card">
+            <label class="switch-row">
+              <div class="switch-text">Show Time</div>
+              <span class="switch">
+                <input type="checkbox" id="ss-clock" />
+                <span class="slider"></span>
+              </span>
             </label>
-            <label>
-              Session Cookie or Bearer Token (Optional Fallback)
-              <input type="password" id="np-cookie" placeholder="Paste Cookie or Bearer token if login is blocked" />
+            <label class="switch-row">
+              <div class="switch-text">Show Date</div>
+              <span class="switch">
+                <input type="checkbox" id="ss-date" />
+                <span class="slider"></span>
+              </span>
             </label>
-            <div style="display:flex;align-items:flex-end;">
-              <button class="btn" id="btn-test-nixplay" type="button" style="width:100%;justify-content:center;">
-                Test Nixplay Login &amp; List Albums
+          </div>
+
+          <div class="section-label">Appearance &amp; Placement</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="ss-clock-style">Style</label>
+              <select id="ss-clock-style">
+                <option value="minimal">Minimal (Light sans-serif)</option>
+                <option value="pill">Frosted Glass Pill</option>
+                <option value="editorial">Editorial (Serif + divider)</option>
+                <option value="bold">Bold Ambient (Large display)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-clock-pos">Placement</label>
+              <select id="ss-clock-pos">
+                <option value="top-right">Top Right</option>
+                <option value="top-left">Top Left</option>
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
+                <option value="center">Center</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-time-fmt">Time Format</label>
+              <select id="ss-time-fmt">
+                <option value="12h">12-hour (e.g. 9:41 PM)</option>
+                <option value="24h">24-hour (e.g. 21:41)</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="ss-date-fmt">Date Format</label>
+              <select id="ss-date-fmt">
+                <option value="short">Short (Nov 27)</option>
+                <option value="medium">Medium (Fri, Nov 27)</option>
+                <option value="long">Long (Friday, November 27, 2026)</option>
+                <option value="numeric">Numeric (11/27/2026)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- DETAIL: POWER & SCHEDULE -->
+        <div id="detail-power" class="setting-detail hidden">
+          <div class="section-label">Daily Schedule</div>
+          <div class="group-card">
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Enable Active Schedule</div>
+                <div class="switch-hint">Automatically turn display on and off</div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="dp-enabled" />
+                <span class="slider"></span>
+              </span>
+            </label>
+            <div class="field-row">
+              <label class="field-label" for="dp-on">On Time</label>
+              <input type="time" id="dp-on" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="dp-off">Off Time</label>
+              <input type="time" id="dp-off" />
+            </div>
+            <div class="field-row">
+              <div class="field-label">Active Days</div>
+              <div class="days-row" id="dp-days"></div>
+            </div>
+          </div>
+
+          <div class="section-label">Raspberry Pi Display Output</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="dp-backend">Power Control Method</label>
+              <select id="dp-backend">
+                <option value="auto">Auto-detect (wlr-randr / ddcutil / cec)</option>
+                <option value="wlr-randr">Wayland HDMI (wlr-randr)</option>
+                <option value="ddcutil">Monitor DDC/CI (ddcutil)</option>
+                <option value="cec">TV HDMI-CEC (cec-client)</option>
+                <option value="software">Software Black Screen Only</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="dp-output">HDMI Output Name (Wayland)</label>
+              <input type="text" id="dp-output" placeholder="HDMI-A-1" />
+            </div>
+          </div>
+
+          <div class="section-label">Manual Override</div>
+          <div class="group-card group-pad" style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button class="btn" type="button" onclick="setPower('on')">Force Screen On</button>
+            <button class="btn" type="button" onclick="setPower('off')">Force Screen Off</button>
+            <button class="btn" type="button" onclick="setPower('schedule')">Follow Schedule</button>
+            <button class="btn" type="button" onclick="showSetupScreen()">Show First-Time URL Screen</button>
+          </div>
+        </div>
+
+        <!-- DETAIL: SECURITY & ACCESS -->
+        <div id="detail-security" class="setting-detail hidden">
+          <div class="section-label">Change Admin Password</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="pw-current">Current Password</label>
+              <input type="password" id="pw-current" autocomplete="current-password" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="pw-new">New Password (min 6 characters)</label>
+              <input type="password" id="pw-new" autocomplete="new-password" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="pw-confirm">Confirm New Password</label>
+              <input type="password" id="pw-confirm" autocomplete="new-password" />
+            </div>
+            <div class="field-row">
+              <button class="btn btn-primary" id="btn-change-pw" type="button" style="width:100%;">
+                Update Admin Password
               </button>
             </div>
           </div>
-          <div id="np-albums-list" class="note hidden"></div>
-          <div class="note">
-            Nixplay has no official public API, so this adapter uses reverse-engineered web endpoints. If direct email/password login fails (e.g., Cloudflare, CAPTCHA, or changed endpoint), check <strong>System Status &amp; Logs</strong> for exact HTTP details or paste a session Cookie / Bearer token from <code>app.nixplay.com</code>.
+
+          <div class="section-label">Remote Access URLs</div>
+          <div class="group-card group-pad">
+            <div style="font-size:0.9rem;word-break:break-all;" id="mdns-url">loading...</div>
           </div>
-        </div>
-      </section>
 
-      <section class="card">
-        <h2>Slideshow &amp; Display Fit</h2>
-        <div class="grid">
-          <label>
-            Photo Display Duration (seconds)
-            <input type="number" id="ss-duration" min="2" max="3600" />
-          </label>
-          <label>
-            Transition Effect
-            <select id="ss-transition">
-              <option value="crossfade">Crossfade</option>
-              <option value="ken-burns">Ken Burns (Slow Pan &amp; Zoom)</option>
-              <option value="slide-left">Slide Left</option>
-              <option value="slide-right">Slide Right</option>
-              <option value="slide-up">Slide Up</option>
-              <option value="zoom-in">Zoom In</option>
-              <option value="zoom-out">Zoom Out</option>
-              <option value="blur">Blur Dissolve</option>
-              <option value="flip">3D Flip</option>
-              <option value="random">Randomize Every Slide</option>
-            </select>
-          </label>
-          <label>
-            Transition Duration (ms)
-            <input type="number" id="ss-trans-ms" min="150" max="5000" step="50" />
-          </label>
-          <label>
-            Mismatched Aspect Ratio Mode
-            <select id="ss-fit">
-              <option value="blur-fill">Blur Fill (Blurred backdrop + full photo)</option>
-              <option value="contain">Fit / Letterbox (Show entire photo)</option>
-              <option value="cover">Fill / Crop (Edge-to-edge)</option>
-            </select>
-          </label>
-          <label>
-            Letterbox Background Color
-            <input type="color" id="ss-bg" />
-          </label>
-          <label>
-            Video Volume (<span id="ss-vol-label">50%</span>)
-            <input type="range" id="ss-video-vol" min="0" max="100" step="5" style="margin-top:8px;" />
-          </label>
-        </div>
-        <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;">
-          <label class="check-row" style="flex-direction:row;">
-            <input type="checkbox" id="ss-include-videos" /> Play videos from album
-          </label>
-          <label class="check-row" style="flex-direction:row;">
-            <input type="checkbox" id="ss-clock" /> Show time
-          </label>
-          <label class="check-row" style="flex-direction:row;">
-            <input type="checkbox" id="ss-date" /> Show date
-          </label>
-          <label class="check-row" style="flex-direction:row;">
-            <input type="checkbox" id="ss-caption" /> Show photo title &amp; date
-          </label>
-        </div>
-
-        <div class="grid" style="margin-top:14px;">
-          <label>
-            Clock &amp; Date Style
-            <select id="ss-clock-style">
-              <option value="minimal">Minimal (Light sans-serif)</option>
-              <option value="pill">Frosted Glass Pill</option>
-              <option value="editorial">Editorial (Serif + divider)</option>
-              <option value="bold">Bold Ambient (Large display)</option>
-            </select>
-          </label>
-          <label>
-            Clock &amp; Date Placement
-            <select id="ss-clock-pos">
-              <option value="top-right">Top Right</option>
-              <option value="top-left">Top Left</option>
-              <option value="bottom-right">Bottom Right</option>
-              <option value="bottom-left">Bottom Left</option>
-              <option value="center">Center</option>
-            </select>
-          </label>
-          <label>
-            Time Format
-            <select id="ss-time-fmt">
-              <option value="12h">12-hour (e.g. 9:41 PM)</option>
-              <option value="24h">24-hour (e.g. 21:41)</option>
-            </select>
-          </label>
-          <label>
-            Date Format
-            <select id="ss-date-fmt">
-              <option value="short">Short (Nov 27)</option>
-              <option value="medium">Medium (Fri, Nov 27)</option>
-              <option value="long">Long (Friday, November 27, 2026)</option>
-              <option value="numeric">Numeric (11/27/2026)</option>
-            </select>
-          </label>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Display Schedule &amp; Power</h2>
-        <div class="grid">
-          <label>
-            On Time
-            <input type="time" id="dp-on" />
-          </label>
-          <label>
-            Off Time
-            <input type="time" id="dp-off" />
-          </label>
-          <label>
-            Power Control Method (Pi 4)
-            <select id="dp-backend">
-              <option value="auto">Auto-detect (wlr-randr / ddcutil / cec)</option>
-              <option value="wlr-randr">Wayland HDMI (wlr-randr)</option>
-              <option value="ddcutil">Monitor DDC/CI (ddcutil)</option>
-              <option value="cec">TV HDMI-CEC (cec-client)</option>
-              <option value="software">Software Black Screen Only</option>
-            </select>
-          </label>
-          <label>
-            HDMI Output Name (Wayland)
-            <input type="text" id="dp-output" placeholder="HDMI-A-1" />
-          </label>
-        </div>
-
-        <label class="check-row" style="flex-direction:row;margin-top:10px;">
-          <input type="checkbox" id="dp-enabled" /> Enable daily active schedule
-        </label>
-
-        <div style="margin-top:10px;">
-          <div style="font-size:0.86rem;color:var(--muted);">Active Days</div>
-          <div class="days-row" id="dp-days"></div>
-        </div>
-
-        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn" type="button" onclick="setPower('on')">Force Screen On</button>
-          <button class="btn" type="button" onclick="setPower('off')">Force Screen Off</button>
-          <button class="btn" type="button" onclick="setPower('schedule')">Follow Schedule</button>
-          <button class="btn" type="button" onclick="showSetupScreen()">Show First-Time URL Screen</button>
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Admin Password</h2>
-        <div class="grid">
-          <label>
-            Current Password
-            <input type="password" id="pw-current" autocomplete="current-password" />
-          </label>
-          <label>
-            New Password (min 6 chars)
-            <input type="password" id="pw-new" autocomplete="new-password" />
-          </label>
-          <label>
-            Confirm New Password
-            <input type="password" id="pw-confirm" autocomplete="new-password" />
-          </label>
-          <div style="display:flex;align-items:flex-end;">
-            <button class="btn" id="btn-change-pw" type="button" style="width:100%;justify-content:center;">
-              Update Password
+          <div class="group-card group-pad">
+            <button class="btn btn-danger" id="btn-logout" type="button" style="width:100%;">
+              Log Out of Admin Session
             </button>
           </div>
         </div>
-      </section>
-    </form>
-    </div>
+      </form>
+    </section>
 
-    <div id="tab-system" class="hidden">
-      <section class="card">
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
-          <div>
-            <h2 style="margin:0;border:none;padding:0;">Hardware &amp; Realtime Utilization</h2>
-            <div class="sub" id="sys-hw-summary">Detecting hardware...</div>
+    <!-- TAB 3: SYSTEM STATUS & LOGS -->
+    <section id="tab-system" class="hidden">
+      <div class="group-card group-pad" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <div style="font-size:0.95rem;font-weight:600;">Device Telemetry</div>
+          <div class="row-sub" id="sys-hw-summary" style="white-space:normal;">Detecting hardware...</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:var(--muted);cursor:pointer;">
+            <input type="checkbox" id="sys-autorefresh" checked /> 2s Live
+          </label>
+          <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
+        </div>
+      </div>
+
+      <div class="meter-grid">
+        <div class="meter-card">
+          <div class="meter-head">
+            <span class="meter-title">CPU Utilization</span>
+            <span class="meter-val" id="sys-cpu-pct">--%</span>
           </div>
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-            <label class="check-row" style="flex-direction:row;padding-top:0;">
-              <input type="checkbox" id="sys-autorefresh" checked /> Auto-refresh (2s)
-            </label>
-            <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
-          </div>
+          <div class="meter-track"><div class="meter-fill" id="sys-cpu-bar"></div></div>
+          <div class="meter-sub" id="sys-cpu-sub">Load: --</div>
         </div>
 
-        <div class="grid">
-          <div class="meter-card">
-            <div class="meter-head">
-              <span class="meter-title">CPU Utilization</span>
-              <span class="meter-val" id="sys-cpu-pct">--%</span>
-            </div>
-            <div class="meter-track"><div class="meter-fill" id="sys-cpu-bar"></div></div>
-            <div class="meter-sub" id="sys-cpu-sub">Load: --</div>
+        <div class="meter-card">
+          <div class="meter-head">
+            <span class="meter-title">Memory (RAM)</span>
+            <span class="meter-val" id="sys-mem-pct">--%</span>
           </div>
-
-          <div class="meter-card">
-            <div class="meter-head">
-              <span class="meter-title">Memory (RAM)</span>
-              <span class="meter-val" id="sys-mem-pct">--%</span>
-            </div>
-            <div class="meter-track"><div class="meter-fill" id="sys-mem-bar"></div></div>
-            <div class="meter-sub" id="sys-mem-sub">-- / --</div>
-          </div>
-
-          <div class="meter-card">
-            <div class="meter-head">
-              <span class="meter-title">Storage (Disk)</span>
-              <span class="meter-val" id="sys-disk-pct">--%</span>
-            </div>
-            <div class="meter-track"><div class="meter-fill" id="sys-disk-bar"></div></div>
-            <div class="meter-sub" id="sys-disk-sub">-- / --</div>
-          </div>
-
-          <div class="meter-card">
-            <div class="meter-head">
-              <span class="meter-title">Runtime &amp; Thermals</span>
-              <span class="meter-val" id="sys-temp">--</span>
-            </div>
-            <div class="meter-sub" id="sys-runtime-sub" style="margin-top:6px;">Uptime: --</div>
-            <div class="meter-sub" id="sys-cache-sub" style="margin-top:4px;">Photo cache: --</div>
-          </div>
+          <div class="meter-track"><div class="meter-fill" id="sys-mem-bar"></div></div>
+          <div class="meter-sub" id="sys-mem-sub">-- / --</div>
         </div>
-      </section>
 
-      <section class="card">
-        <h2>Program Log</h2>
+        <div class="meter-card">
+          <div class="meter-head">
+            <span class="meter-title">Storage (Disk)</span>
+            <span class="meter-val" id="sys-disk-pct">--%</span>
+          </div>
+          <div class="meter-track"><div class="meter-fill" id="sys-disk-bar"></div></div>
+          <div class="meter-sub" id="sys-disk-sub">-- / --</div>
+        </div>
+
+        <div class="meter-card">
+          <div class="meter-head">
+            <span class="meter-title">Thermals &amp; Uptime</span>
+            <span class="meter-val" id="sys-temp">--</span>
+          </div>
+          <div class="meter-sub" id="sys-runtime-sub" style="margin-top:6px;">Uptime: --</div>
+          <div class="meter-sub" id="sys-cache-sub" style="margin-top:4px;">Media cache: --</div>
+        </div>
+      </div>
+
+      <div class="section-label">Program Log</div>
+      <div class="group-card group-pad">
         <div class="log-toolbar">
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <select id="log-level-filter" style="width:auto;">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="log-level-filter" style="width:auto;padding:7px 10px;font-size:0.85rem;">
               <option value="">All Levels (INFO+)</option>
               <option value="WARNING">Warnings &amp; Errors</option>
               <option value="ERROR">Errors Only</option>
             </select>
-            <label class="check-row" style="flex-direction:row;padding-top:0;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:var(--muted);cursor:pointer;">
               <input type="checkbox" id="log-autoscroll" checked /> Auto-scroll
             </label>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn" id="btn-log-download" type="button">Download .txt</button>
-            <button class="btn" id="btn-log-clear" type="button">Clear Log</button>
+          <div style="display:flex;gap:8px;">
+            <button class="btn" id="btn-log-download" type="button">Download</button>
+            <button class="btn" id="btn-log-clear" type="button">Clear</button>
           </div>
         </div>
         <div class="log-box" id="log-box">Loading logs...</div>
-      </section>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav">
+    <div class="bottom-nav-inner">
+      <button class="nav-item active" id="nav-home" type="button" onclick="switchTab('home')">
+        <span style="font-size:1.2rem;">&#127968;</span>
+        <span>Frame</span>
+      </button>
+      <button class="nav-item" id="nav-settings" type="button" onclick="switchTab('settings')">
+        <span style="font-size:1.2rem;">&#9881;</span>
+        <span>Settings</span>
+      </button>
+      <button class="nav-item" id="nav-system" type="button" onclick="switchTab('system')">
+        <span style="font-size:1.2rem;">&#128202;</span>
+        <span>System</span>
+      </button>
     </div>
-  </div>
+  </nav>
 
   <div id="toast">Saved</div>
 
@@ -690,6 +1137,10 @@
     const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     let activeDays = new Set([0, 1, 2, 3, 4, 5, 6]);
     let currentPower = { is_on: true, reason: "schedule" };
+    let activeTab = "home";
+    let activeDetail = null;
+    let sysPollTimer = null;
+    let latestLogs = [];
 
     const $ = (id) => document.getElementById(id);
 
@@ -698,6 +1149,112 @@
       t.textContent = msg;
       t.classList.add("show");
       setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    /* Navigation: Bottom Tabs & Drill-In Settings */
+    function switchTab(tab) {
+      activeTab = tab;
+      $("tab-home").classList.toggle("hidden", tab !== "home");
+      $("tab-settings").classList.toggle("hidden", tab !== "settings");
+      $("tab-system").classList.toggle("hidden", tab !== "system");
+
+      $("nav-home").classList.toggle("active", tab === "home");
+      $("nav-settings").classList.toggle("active", tab === "settings");
+      $("nav-system").classList.toggle("active", tab === "system");
+
+      if (tab === "settings" && activeDetail) {
+        $("btn-back").classList.remove("hidden");
+      } else {
+        $("btn-back").classList.add("hidden");
+        $("topbar-title").textContent =
+          tab === "home" ? "NixFrame" : tab === "settings" ? "Settings" : "System & Logs";
+      }
+
+      if (tab === "system") {
+        refreshSystemStatus().catch(() => {});
+        startSysPolling();
+      } else {
+        stopSysPolling();
+      }
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    function openSettingsMenu() {
+      activeDetail = null;
+      $("settings-menu").classList.remove("hidden");
+      $("settings-form").classList.add("hidden");
+      $("btn-back").classList.add("hidden");
+      $("topbar-title").textContent = "Settings";
+      updateCategorySummaries();
+    }
+
+    function openSettingDetail(sectionKey, title) {
+      activeDetail = sectionKey;
+      $("settings-menu").classList.add("hidden");
+      $("settings-form").classList.remove("hidden");
+      document.querySelectorAll(".setting-detail").forEach((el) => el.classList.add("hidden"));
+      $("detail-" + sectionKey).classList.remove("hidden");
+      $("btn-back").classList.remove("hidden");
+      $("topbar-title").textContent = title;
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    function jumpToSetting(sectionKey) {
+      const titles = {
+        source: "Photo & Video Source",
+        sync: "Sync & Filtering",
+        slideshow: "Slideshow & Transitions",
+        video: "Video & Audio",
+        clock: "Clock & Date Overlay",
+        power: "Screen Schedule & Power",
+        security: "Security & Access",
+      };
+      switchTab("settings");
+      openSettingDetail(sectionKey, titles[sectionKey] || "Settings");
+    }
+
+    function updateCategorySummaries(isDefaultPw) {
+      const mode = $("src-mode").value;
+      const modeNames = { demo: "Demo Art", nixplay: "Nixplay", local: "Local Folder" };
+      const album = $("np-album").value.trim();
+      const srcSub = mode === "nixplay"
+        ? `Nixplay${album ? " • " + album : ""}`
+        : mode === "local"
+          ? `Local • ${$("src-local-dir").value.trim() || "data/local_photos"}`
+          : modeNames[mode] || mode;
+      $("sub-source").textContent = srcSub;
+      $("quick-sub-source").textContent = srcSub;
+      $("hero-summary").textContent = srcSub;
+
+      const intervalHours = Number($("src-interval").value) / 60;
+      const maxVal = Number($("src-max").value);
+      const maxLabel = maxVal === 0 ? "All" : `Recent ${maxVal}`;
+      $("sub-sync").textContent = `Every ${intervalHours}h • ${maxLabel} • ${$("src-sort").value}`;
+
+      const ssSub = `${$("ss-duration").value || 10}s • ${$("ss-transition").value} • ${$("ss-fit").value}`;
+      $("sub-slideshow").textContent = ssSub;
+      $("quick-sub-slideshow").textContent = ssSub;
+
+      const vidOn = $("ss-include-videos").checked;
+      const vol = Number($("ss-video-vol").value);
+      $("sub-video").textContent = vidOn ? `Enabled • Volume ${vol === 0 ? "Muted" : vol + "%"}` : "Videos disabled";
+
+      const clk = $("ss-clock").checked;
+      const dt = $("ss-date").checked;
+      $("sub-clock").textContent = !clk && !dt
+        ? "Off"
+        : `${[clk ? "Time" : "", dt ? "Date" : ""].filter(Boolean).join(" + ")} • ${$("ss-clock-style").value} • ${$("ss-clock-pos").value}`;
+
+      const dpOn = $("dp-enabled").checked;
+      const pwrSub = dpOn
+        ? `${$("dp-on").value} – ${$("dp-off").value} • ${$("dp-backend").value}`
+        : `Always On (Schedule off) • ${$("dp-backend").value}`;
+      $("sub-power").textContent = pwrSub;
+      $("quick-sub-power").textContent = pwrSub;
+
+      if (typeof isDefaultPw === "boolean") {
+        $("sub-security").textContent = isDefaultPw ? "Default password active — tap to change" : "Custom admin password set";
+      }
     }
 
     function renderDays() {
@@ -760,18 +1317,22 @@
       activeDays = new Set(cfg.display_power.active_days || [0, 1, 2, 3, 4, 5, 6]);
       renderDays();
       updateSourceVisibility();
+      updateCategorySummaries(cfg.auth ? Boolean(cfg.auth.is_default_password) : undefined);
     }
 
     function updateStatusUI(status) {
       if (!status) return;
       if (Array.isArray(status.urls) && status.urls.length > 0) {
         $("mdns-url").textContent = status.urls.join("  •  ");
+        $("home-url").textContent = status.urls[0];
       } else if (status.mdns_url) {
         $("mdns-url").textContent = status.mdns_url;
+        $("home-url").textContent = status.mdns_url;
       }
 
       $("default-pw-banner").style.display = status.is_default_password ? "block" : "none";
       $("setup-pending-banner").style.display = status.setup_completed === false ? "block" : "none";
+      updateCategorySummaries(Boolean(status.is_default_password));
 
       const sync = status.sync || {};
       const state = sync.state || "idle";
@@ -794,7 +1355,7 @@
         currentPower = status.power;
         const pCls = status.power.is_on ? "pill-ok" : "pill-warn";
         $("stat-power").innerHTML = `<span class="pill ${pCls}">${status.power.is_on ? "ON" : "OFF"}</span> (${status.power.reason})`;
-        $("btn-power-toggle").textContent = status.power.is_on ? "Turn Screen Off" : "Turn Screen On";
+        $("btn-power-text").textContent = status.power.is_on ? "Screen Off" : "Screen On";
       }
     }
 
@@ -862,7 +1423,7 @@
       const data = await res.json();
       populateForm(data.config);
       updateStatusUI(data.status);
-      showToast("Settings saved & slideshow updated");
+      showToast("Settings saved & applied");
     }
 
     async function showSetupScreen() {
@@ -881,11 +1442,17 @@
       showToast(`Screen power: ${action}`);
     }
 
-    $("src-mode").addEventListener("change", updateSourceVisibility);
+    $("src-mode").addEventListener("change", () => {
+      updateSourceVisibility();
+      updateCategorySummaries();
+    });
     $("ss-video-vol").addEventListener("input", () => {
       const v = Number($("ss-video-vol").value);
       $("ss-vol-label").textContent = v === 0 ? "Muted" : `${v}%`;
+      updateCategorySummaries();
     });
+    $("settings-form").addEventListener("change", () => updateCategorySummaries());
+
     $("btn-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
     $("btn-sync").addEventListener("click", async () => {
       await apiFetch("/api/sync", { method: "POST" });
@@ -922,6 +1489,7 @@
       $("pw-new").value = "";
       $("pw-confirm").value = "";
       $("default-pw-banner").style.display = "none";
+      updateCategorySummaries(false);
       showToast("Admin password updated");
     });
 
@@ -940,15 +1508,15 @@
       });
       const data = await res.json();
       if (!data.ok) {
-        listEl.textContent = "Login test failed (see System Status & Logs for HTTP details): " + data.error;
+        listEl.textContent = "Login test failed (see System tab for HTTP details): " + data.error;
         return;
       }
       if (!data.albums || data.albums.length === 0) {
-        listEl.textContent = "Logged in, but no albums returned.";
+        listEl.textContent = "Logged in, but no playlists/albums returned.";
         return;
       }
-      listEl.innerHTML = "Albums found (click to select): " +
-        data.albums.map((a) => `<button type="button" class="btn" style="padding:3px 8px;margin:2px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
+      listEl.innerHTML = "Playlists found (tap to select): " +
+        data.albums.map((a) => `<button type="button" class="btn" style="padding:5px 10px;margin:3px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
     });
 
     function connectWs() {
@@ -963,13 +1531,6 @@
       };
       ws.onclose = () => setTimeout(connectWs, 3000);
     }
-
-    loadInitial();
-    connectWs();
-
-    let activeTab = "settings";
-    let sysPollTimer = null;
-    let latestLogs = [];
 
     function fmtBytes(bytes) {
       if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -1038,7 +1599,7 @@
         : "N/A";
       $("sys-runtime-sub").textContent =
         `OS Uptime: ${fmtUptime(hw.os_uptime_seconds)}  •  App: ${fmtUptime(hw.app_uptime_seconds)}`;
-      $("sys-cache-sub").textContent = `Photo Cache Size: ${fmtBytes(st.cache_bytes)}`;
+      $("sys-cache-sub").textContent = `Media Cache Size: ${fmtBytes(st.cache_bytes)}`;
 
       latestLogs = Array.isArray(data.logs) ? data.logs : [];
       const box = $("log-box");
@@ -1079,20 +1640,6 @@
       }
     }
 
-    function switchTab(tab) {
-      activeTab = tab;
-      $("tab-settings").classList.toggle("hidden", tab !== "settings");
-      $("tab-system").classList.toggle("hidden", tab !== "system");
-      $("tab-btn-settings").classList.toggle("active", tab === "settings");
-      $("tab-btn-system").classList.toggle("active", tab === "system");
-      if (tab === "system") {
-        refreshSystemStatus().catch(() => {});
-        startSysPolling();
-      } else {
-        stopSysPolling();
-      }
-    }
-
     $("sys-autorefresh").addEventListener("change", startSysPolling);
     $("btn-sys-refresh").addEventListener("click", () => refreshSystemStatus());
     $("log-level-filter").addEventListener("change", () => refreshSystemStatus());
@@ -1110,6 +1657,9 @@
       a.click();
       URL.revokeObjectURL(a.href);
     });
+
+    loadInitial();
+    connectWs();
   </script>
 </body>
 </html>
