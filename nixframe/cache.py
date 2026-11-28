@@ -52,10 +52,14 @@ class PhotoCache:
                     sort_index INTEGER NOT NULL DEFAULT 0,
                     width INTEGER NOT NULL,
                     height INTEGER NOT NULL,
-                    cached_name TEXT NOT NULL
+                    cached_name TEXT NOT NULL,
+                    media_type TEXT NOT NULL DEFAULT 'image'
                 )
                 """
             )
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(photos)").fetchall()}
+            if "media_type" not in cols:
+                conn.execute("ALTER TABLE photos ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image'")
 
     def has_photo(self, photo_id: str) -> bool:
         with self._connect() as conn:
@@ -90,11 +94,53 @@ class PhotoCache:
             width, height = img.size
             img.save(dest_path, format="JPEG", quality=jpeg_quality, optimize=True)
 
+        self._upsert_row(meta, synced_at, width, height, cached_name, "image")
+
+        return {
+            "id": meta.photo_id,
+            "cached_name": cached_name,
+            "width": width,
+            "height": height,
+            "media_type": "image",
+        }
+
+    def store_video_bytes(
+        self,
+        meta: CachedPhotoInput,
+        raw_bytes: bytes,
+        synced_at: str,
+        ext: str = ".mp4",
+    ) -> dict[str, Any]:
+        """Store video asset directly in cache without image transcoding."""
+        clean_ext = ext.lower() if ext.lower() in (".mp4", ".m4v", ".webm", ".mov") else ".mp4"
+        digest = hashlib.sha1(meta.photo_id.encode("utf-8")).hexdigest()[:16]
+        cached_name = f"{digest}{clean_ext}"
+        dest_path = self.cache_dir / cached_name
+        dest_path.write_bytes(raw_bytes)
+
+        self._upsert_row(meta, synced_at, 0, 0, cached_name, "video")
+        return {
+            "id": meta.photo_id,
+            "cached_name": cached_name,
+            "width": 0,
+            "height": 0,
+            "media_type": "video",
+        }
+
+    def _upsert_row(
+        self,
+        meta: CachedPhotoInput,
+        synced_at: str,
+        width: int,
+        height: int,
+        cached_name: str,
+        media_type: str,
+    ) -> None:
         with self._connect() as conn:
             conn.execute(
                 """
-                INSERT INTO photos (id, source, filename, title, taken_at, synced_at, sort_index, width, height, cached_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO photos (id, source, filename, title, taken_at, synced_at, sort_index, width, height, cached_name, media_type)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     source=excluded.source,
                     filename=excluded.filename,
@@ -104,7 +150,8 @@ class PhotoCache:
                     sort_index=excluded.sort_index,
                     width=excluded.width,
                     height=excluded.height,
-                    cached_name=excluded.cached_name
+                    cached_name=excluded.cached_name,
+                    media_type=excluded.media_type
                 """,
                 (
                     meta.photo_id,
@@ -117,15 +164,9 @@ class PhotoCache:
                     width,
                     height,
                     cached_name,
+                    media_type,
                 ),
             )
-
-        return {
-            "id": meta.photo_id,
-            "cached_name": cached_name,
-            "width": width,
-            "height": height,
-        }
 
     def replace_source_set(self, source: str, keep_ids: set[str]) -> int:
         """Delete photos from `source` no longer present in the upstream album."""
@@ -148,9 +189,11 @@ class PhotoCache:
         source: str,
         max_photos: int = 100,
         sort_order: str = "newest",
+        include_videos: bool = True,
     ) -> list[dict[str, Any]]:
         """Return ordered playlist items, applying recent-N limit first."""
         limit_clause = f"LIMIT {int(max_photos)}" if max_photos > 0 else ""
+        media_filter = "" if include_videos else "AND media_type != 'video'"
 
         if sort_order == "oldest":
             order_clause = "ORDER BY taken_at ASC, sort_index ASC"
@@ -163,9 +206,10 @@ class PhotoCache:
         with self._connect() as conn:
             rows = conn.execute(
                 f"""
-                SELECT id, source, filename, title, taken_at, width, height, cached_name
+                SELECT id, source, filename, title, taken_at, width, height, cached_name, media_type
                 FROM photos
                 WHERE source = ?
+                {media_filter}
                 {order_clause}
                 {limit_clause}
                 """,
@@ -179,6 +223,7 @@ class PhotoCache:
                 "taken_at": r["taken_at"],
                 "width": r["width"],
                 "height": r["height"],
+                "media_type": r["media_type"],
                 "url": f"/photos/{r['cached_name']}",
             }
             for r in rows

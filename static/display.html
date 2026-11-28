@@ -44,7 +44,8 @@
       display: none;
     }
 
-    .slide-img {
+    .slide-img,
+    .slide-video {
       position: relative;
       width: 100%;
       height: 100%;
@@ -52,15 +53,19 @@
       object-fit: contain;
       z-index: 1;
     }
+    .slide-video { display: none; }
 
     #stage.fit-contain .slide-bg { display: none; }
-    #stage.fit-contain .slide-img { object-fit: contain; }
+    #stage.fit-contain .slide-img,
+    #stage.fit-contain .slide-video { object-fit: contain; }
 
     #stage.fit-cover .slide-bg { display: none; }
-    #stage.fit-cover .slide-img { object-fit: cover; }
+    #stage.fit-cover .slide-img,
+    #stage.fit-cover .slide-video { object-fit: cover; }
 
     #stage.fit-blur-fill .slide-bg { display: block; }
-    #stage.fit-blur-fill .slide-img { object-fit: contain; }
+    #stage.fit-blur-fill .slide-img,
+    #stage.fit-blur-fill .slide-video { object-fit: contain; }
 
     @keyframes kenBurnsAnim {
       0% { transform: scale(1.0) translate3d(0, 0, 0); }
@@ -307,10 +312,12 @@
     <div id="slide-a" class="slide">
       <div class="slide-bg"></div>
       <img class="slide-img" alt="" />
+      <video class="slide-video" playsinline preload="auto"></video>
     </div>
     <div id="slide-b" class="slide">
       <div class="slide-bg"></div>
       <img class="slide-img" alt="" />
+      <video class="slide-video" playsinline preload="auto"></video>
     </div>
   </div>
 
@@ -389,6 +396,8 @@
       time_format: "12h",
       date_format: "medium",
       show_caption: true,
+      include_videos: true,
+      video_volume: 50,
     };
 
     function formatDisplayDate(now, fmt) {
@@ -466,7 +475,14 @@
       updateClock();
       captionEl.style.display = ss.show_caption && playlist.length > 0 ? "block" : "none";
 
-      if (setupCompleted && isAwake && playlist.length > 0) {
+      // Update volume live on any active video slide
+      const activeVideo = slides[activeSlot].querySelector(".slide-video");
+      if (activeVideo && activeVideo.style.display === "block") {
+        applyVideoAudio(activeVideo);
+      }
+
+      const curItem = currentIndex >= 0 ? playlist[currentIndex] : null;
+      if (setupCompleted && isAwake && playlist.length > 0 && (!curItem || curItem.media_type !== "video")) {
         scheduleNext();
       }
     }
@@ -477,10 +493,17 @@
       if (nextAwake === isAwake) return;
       isAwake = nextAwake;
       sleepEl.classList.toggle("asleep", !isAwake);
+      const activeVideo = slides[activeSlot].querySelector(".slide-video");
+      const curItem = currentIndex >= 0 ? playlist[currentIndex] : null;
       if (isAwake && setupCompleted) {
-        scheduleNext();
+        if (curItem && curItem.media_type === "video" && activeVideo) {
+          playVideoSafely(activeVideo);
+        } else {
+          scheduleNext();
+        }
       } else {
         clearTimeout(timerId);
+        if (activeVideo) activeVideo.pause();
       }
     }
 
@@ -511,17 +534,72 @@
       el.classList.remove("ken-burns-active");
     }
 
-    function setSlideMedia(el, item) {
-      el.querySelector(".slide-img").src = item.url;
-      el.querySelector(".slide-bg").style.backgroundImage = `url("${item.url}")`;
+    function applyVideoAudio(video) {
+      const vol = Math.max(0, Math.min(100, Number(slideshow.video_volume ?? 50)));
+      video.volume = vol / 100;
+      video.muted = vol === 0;
     }
 
-    function preloadUrl(url) {
+    async function playVideoSafely(video) {
+      applyVideoAudio(video);
+      try {
+        await video.play();
+      } catch (err) {
+        // Desktop browsers without --autoplay-policy flag block unmuted autoplay before interaction
+        video.muted = true;
+        try {
+          await video.play();
+        } catch (_) {}
+      }
+    }
+
+    function stopSlideVideo(el) {
+      const video = el.querySelector(".slide-video");
+      if (!video) return;
+      video.onended = null;
+      video.onerror = null;
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      video.style.display = "none";
+    }
+
+    function setSlideMedia(el, item) {
+      const img = el.querySelector(".slide-img");
+      const bg = el.querySelector(".slide-bg");
+      const video = el.querySelector(".slide-video");
+
+      if (item.media_type === "video") {
+        img.style.display = "none";
+        img.removeAttribute("src");
+        bg.style.backgroundImage = "none";
+        video.style.display = "block";
+        video.loop = playlist.length <= 1;
+        video.src = item.url;
+        applyVideoAudio(video);
+        video.onended = () => {
+          if (playlist.length > 1) showNextSlide(false);
+        };
+        video.onerror = () => {
+          if (playlist.length > 1) setTimeout(() => showNextSlide(false), 500);
+        };
+      } else {
+        stopSlideVideo(el);
+        img.style.display = "block";
+        img.src = item.url;
+        bg.style.backgroundImage = `url("${item.url}")`;
+      }
+    }
+
+    function preloadMedia(item) {
+      if (item.media_type === "video") {
+        return Promise.resolve(true);
+      }
       return new Promise((resolve) => {
         const img = new Image();
         img.onload = () => resolve(true);
         img.onerror = () => resolve(false);
-        img.src = url;
+        img.src = item.url;
       });
     }
 
@@ -531,7 +609,7 @@
 
       currentIndex = (currentIndex + 1) % playlist.length;
       const item = playlist[currentIndex];
-      await preloadUrl(item.url);
+      await preloadMedia(item);
 
       const outgoing = slides[activeSlot];
       const incomingSlot = 1 - activeSlot;
@@ -540,17 +618,22 @@
       resetSlideStyles(incoming);
       setSlideMedia(incoming, item);
 
+      if (item.media_type === "video") {
+        playVideoSafely(incoming.querySelector(".slide-video"));
+      }
+
       if (immediate) {
         incoming.style.zIndex = 2;
         incoming.style.opacity = 1;
         outgoing.style.zIndex = 1;
         outgoing.style.opacity = 0;
-        if (slideshow.transition === "ken-burns") {
+        stopSlideVideo(outgoing);
+        if (item.media_type !== "video" && slideshow.transition === "ken-burns") {
           incoming.classList.add("ken-burns-active");
         }
         activeSlot = incomingSlot;
         updateCaption(item);
-        scheduleNext();
+        if (item.media_type !== "video") scheduleNext();
         return;
       }
 
@@ -614,13 +697,15 @@
         outgoing.style.opacity = 0;
       }
 
-      if (trans === "ken-burns") {
+      if (item.media_type !== "video" && trans === "ken-burns") {
         incoming.classList.add("ken-burns-active");
       }
 
+      setTimeout(() => stopSlideVideo(outgoing), ms + 50);
+
       activeSlot = incomingSlot;
       updateCaption(item);
-      scheduleNext();
+      if (item.media_type !== "video") scheduleNext();
     }
 
     function updateCaption(item) {

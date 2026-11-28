@@ -48,6 +48,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "time_format": "12h",  # "12h" | "24h"
         "date_format": "medium",  # "short" | "medium" | "long" | "numeric"
         "show_caption": True,
+        "include_videos": True,
+        "video_volume": 50,  # 0 (muted) .. 100
     },
     "display_power": {
         "schedule_enabled": True,
@@ -147,6 +149,8 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     if ss.get("date_format") not in VALID_DATE_FORMATS:
         ss["date_format"] = "medium"
     ss["show_caption"] = bool(ss.get("show_caption", True))
+    ss["include_videos"] = bool(ss.get("include_videos", True))
+    ss["video_volume"] = max(0, min(100, int(ss.get("video_volume", 50))))
 
     dp = merged["display_power"]
     dp["schedule_enabled"] = bool(dp.get("schedule_enabled", True))

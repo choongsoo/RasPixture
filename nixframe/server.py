@@ -236,6 +236,7 @@ class NixFrameApp:
             source=src["mode"],
             max_photos=src["max_photos"],
             sort_order=src["sort_order"],
+            include_videos=cfg["slideshow"].get("include_videos", True),
         )
 
     def admin_urls(self) -> list[str]:

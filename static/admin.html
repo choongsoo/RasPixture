@@ -479,8 +479,15 @@
             Letterbox Background Color
             <input type="color" id="ss-bg" />
           </label>
+          <label>
+            Video Volume (<span id="ss-vol-label">50%</span>)
+            <input type="range" id="ss-video-vol" min="0" max="100" step="5" style="margin-top:8px;" />
+          </label>
         </div>
         <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;">
+          <label class="check-row" style="flex-direction:row;">
+            <input type="checkbox" id="ss-include-videos" /> Play videos from album
+          </label>
           <label class="check-row" style="flex-direction:row;">
             <input type="checkbox" id="ss-clock" /> Show time
           </label>
@@ -733,6 +740,10 @@
       $("ss-trans-ms").value = cfg.slideshow.transition_ms;
       $("ss-fit").value = cfg.slideshow.fit_mode;
       $("ss-bg").value = cfg.slideshow.background_color || "#000000";
+      $("ss-include-videos").checked = cfg.slideshow.include_videos !== false;
+      const vidVol = Number(cfg.slideshow.video_volume ?? 50);
+      $("ss-video-vol").value = vidVol;
+      $("ss-vol-label").textContent = vidVol === 0 ? "Muted" : `${vidVol}%`;
       $("ss-clock").checked = Boolean(cfg.slideshow.show_clock);
       $("ss-date").checked = Boolean(cfg.slideshow.show_date);
       $("ss-clock-style").value = cfg.slideshow.clock_style || "minimal";
@@ -823,6 +834,8 @@
           transition_ms: Number($("ss-trans-ms").value),
           fit_mode: $("ss-fit").value,
           background_color: $("ss-bg").value,
+          include_videos: $("ss-include-videos").checked,
+          video_volume: Number($("ss-video-vol").value),
           show_clock: $("ss-clock").checked,
           show_date: $("ss-date").checked,
           clock_style: $("ss-clock-style").value,
@@ -869,6 +882,10 @@
     }
 
     $("src-mode").addEventListener("change", updateSourceVisibility);
+    $("ss-video-vol").addEventListener("input", () => {
+      const v = Number($("ss-video-vol").value);
+      $("ss-vol-label").textContent = v === 0 ? "Muted" : `${v}%`;
+    });
     $("btn-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
     $("btn-sync").addEventListener("click", async () => {
       await apiFetch("/api/sync", { method: "POST" });

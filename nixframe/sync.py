@@ -18,6 +18,7 @@ from .cache import CachedPhotoInput, PhotoCache
 logger = logging.getLogger("nixframe.sync")
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+VIDEO_EXTENSIONS = {".mp4", ".m4v", ".webm", ".mov"}
 EXIF_DATE_TAG = next((k for k, v in ExifTags.TAGS.items() if v == "DateTimeOriginal"), None)
 
 
@@ -151,7 +152,9 @@ class LocalFolderSource:
         folder.mkdir(parents=True, exist_ok=True)
 
         files = sorted(
-            p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+            p
+            for p in folder.iterdir()
+            if p.is_file() and p.suffix.lower() in (IMAGE_EXTENSIONS | VIDEO_EXTENSIONS)
         )
         synced_at = datetime.now(timezone.utc).isoformat()
         cache_cfg = cfg["cache"]
@@ -165,21 +168,25 @@ class LocalFolderSource:
             if cache.has_photo(photo_id):
                 continue
 
-            cache.store_image_bytes(
-                CachedPhotoInput(
-                    photo_id=photo_id,
-                    source="local",
-                    filename=path.name,
-                    title=path.stem.replace("_", " ").replace("-", " "),
-                    taken_at=_extract_taken_at(path),
-                    sort_index=idx,
-                ),
-                path.read_bytes(),
-                synced_at=synced_at,
-                target_width=cache_cfg["target_width"],
-                target_height=cache_cfg["target_height"],
-                jpeg_quality=cache_cfg["jpeg_quality"],
+            meta = CachedPhotoInput(
+                photo_id=photo_id,
+                source="local",
+                filename=path.name,
+                title=path.stem.replace("_", " ").replace("-", " "),
+                taken_at=_extract_taken_at(path),
+                sort_index=idx,
             )
+            if path.suffix.lower() in VIDEO_EXTENSIONS:
+                cache.store_video_bytes(meta, path.read_bytes(), synced_at=synced_at, ext=path.suffix.lower())
+            else:
+                cache.store_image_bytes(
+                    meta,
+                    path.read_bytes(),
+                    synced_at=synced_at,
+                    target_width=cache_cfg["target_width"],
+                    target_height=cache_cfg["target_height"],
+                    jpeg_quality=cache_cfg["jpeg_quality"],
+                )
             added += 1
 
         removed = cache.replace_source_set("local", keep_ids)
@@ -589,13 +596,12 @@ class NixplayClient:
                     for idx, item in enumerate(items):
                         if not isinstance(item, dict):
                             continue
-                        media_type = str(item.get("mediaType") or item.get("media_type") or "").lower()
-                        if media_type and "video" in media_type:
-                            continue
-                        photo_url = (
+                        raw_media_type = str(item.get("mediaType") or item.get("media_type") or "").lower()
+                        raw_filename = str(item.get("filename") or item.get("name") or "")
+                        is_video = ("video" in raw_media_type) or (Path(raw_filename).suffix.lower() in VIDEO_EXTENSIONS)
+                        orig_url = str(
                             item.get("originalUrl")
                             or item.get("original_url")
-                            or item.get("previewUrl")
                             or item.get("url")
                             or item.get("s3Url")
                             or item.get("s3_url")
@@ -605,7 +611,16 @@ class NixplayClient:
                             or item.get("large_url")
                             or item.get("download_url")
                             or item.get("src")
+                            or ""
                         )
+                        preview_url = str(item.get("previewUrl") or item.get("thumbnailUrl") or "")
+                        if is_video and preview_url and preview_url.split("?")[0].lower().endswith(".mp4"):
+                            # Prefer web-transcoded MP4 when available for reliable browser hardware decode
+                            photo_url = preview_url
+                            fallback_url = orig_url
+                        else:
+                            photo_url = orig_url or preview_url
+                            fallback_url = preview_url
                         if not photo_url:
                             continue
                         raw_date = (
@@ -634,10 +649,11 @@ class NixplayClient:
                                     or item.get("md5")
                                     or photo_url
                                 ),
-                                "url": str(photo_url),
-                                "fallback_url": str(item.get("previewUrl") or item.get("thumbnailUrl") or ""),
+                                "media_type": "video" if is_video else "image",
+                                "url": photo_url,
+                                "fallback_url": fallback_url,
                                 "filename": str(
-                                    item.get("filename") or item.get("name") or item.get("title") or f"photo_{idx}.jpg"
+                                    item.get("filename") or item.get("name") or item.get("title") or (f"video_{idx}.mp4" if is_video else f"photo_{idx}.jpg")
                                 ),
                                 "title": str(
                                     item.get("caption") or item.get("title") or item.get("filename") or ""
@@ -774,21 +790,28 @@ class NixplaySource:
 
             try:
                 raw_bytes = client.download_photo(item["url"], fallback_url=item.get("fallback_url", ""))
-                cache.store_image_bytes(
-                    CachedPhotoInput(
-                        photo_id=photo_id,
-                        source="nixplay",
-                        filename=item["filename"],
-                        title=item["title"],
-                        taken_at=item["taken_at"],
-                        sort_index=item["sort_index"],
-                    ),
-                    raw_bytes,
-                    synced_at=synced_at,
-                    target_width=cache_cfg["target_width"],
-                    target_height=cache_cfg["target_height"],
-                    jpeg_quality=cache_cfg["jpeg_quality"],
+                meta = CachedPhotoInput(
+                    photo_id=photo_id,
+                    source="nixplay",
+                    filename=item["filename"],
+                    title=item["title"],
+                    taken_at=item["taken_at"],
+                    sort_index=item["sort_index"],
                 )
+                if item.get("media_type") == "video":
+                    url_ext = Path(item["url"].split("?")[0]).suffix.lower()
+                    file_ext = Path(item["filename"]).suffix.lower()
+                    ext = url_ext if url_ext in VIDEO_EXTENSIONS else (file_ext if file_ext in VIDEO_EXTENSIONS else ".mp4")
+                    cache.store_video_bytes(meta, raw_bytes, synced_at=synced_at, ext=ext)
+                else:
+                    cache.store_image_bytes(
+                        meta,
+                        raw_bytes,
+                        synced_at=synced_at,
+                        target_width=cache_cfg["target_width"],
+                        target_height=cache_cfg["target_height"],
+                        jpeg_quality=cache_cfg["jpeg_quality"],
+                    )
                 added += 1
                 if added % 10 == 0 or added == to_fetch:
                     logger.info("Nixplay sync progress: %d/%d new photos cached", added, to_fetch)

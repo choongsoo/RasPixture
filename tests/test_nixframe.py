@@ -99,6 +99,28 @@ class CacheTests(unittest.TestCase):
             self.assertLessEqual(playlist[0]["width"], 1920)
             self.assertLessEqual(playlist[0]["height"], 1080)
 
+            # Store a video and verify include_videos filtering
+            cache.store_video_bytes(
+                CachedPhotoInput(
+                    photo_id="v:1",
+                    source="demo",
+                    filename="clip.mp4",
+                    title="Clip 1",
+                    taken_at=(base_time + timedelta(days=10)).isoformat(),
+                    sort_index=5,
+                ),
+                b"fake-mp4-bytes",
+                synced_at=base_time.isoformat(),
+                ext=".mp4",
+            )
+            with_videos = cache.get_playlist("demo", max_photos=5, sort_order="newest", include_videos=True)
+            self.assertEqual(with_videos[0]["id"], "v:1")
+            self.assertEqual(with_videos[0]["media_type"], "video")
+            self.assertTrue(with_videos[0]["url"].endswith(".mp4"))
+
+            without_videos = cache.get_playlist("demo", max_photos=5, sort_order="newest", include_videos=False)
+            self.assertTrue(all(item["media_type"] != "video" for item in without_videos))
+
 
 class SystemMonitorTests(unittest.TestCase):
     def test_ring_buffer_logging_and_metrics_snapshot(self) -> None:
@@ -204,22 +226,26 @@ class NixplayClientTests(unittest.TestCase):
                 self.assertNotIn("Authorization", passed_headers)
                 self.assertNotIn("Cookie", passed_headers)
 
-            # Video items are skipped and dbDateCreated/mediaItemId are parsed
+            # Video items are included with media_type='video' and prefer MP4 previewUrl; dbDateCreated/mediaItemId are parsed
             mock_session.get.side_effect = None
             mock_session.get.return_value = MagicMock(
                 status_code=200,
                 url="https://api.nixplay.com/v3/playlists/8226123/slides",
                 headers={"Content-Type": "application/json"},
                 json=lambda: [
-                    {"mediaItemId": 10, "mediaType": "video", "originalUrl": "https://cdn.example/v.mp4"},
+                    {"mediaItemId": 10, "mediaType": "video", "originalUrl": "https://cdn.example/v.mov", "previewUrl": "https://cdn.example/v.mp4"},
                     {"mediaItemId": 11, "mediaType": "image", "originalUrl": "https://cdn.example/11.jpg", "previewUrl": "https://cdn.example/11p.jpg", "dbDateCreated": "2026-06-01T12:00:00Z"},
                 ],
             )
             v3_photos = client2.list_album_photos("8226123")
-            self.assertEqual(len(v3_photos), 1)
-            self.assertEqual(v3_photos[0]["id"], "11")
-            self.assertEqual(v3_photos[0]["taken_at"], "2026-06-01T12:00:00Z")
-            self.assertEqual(v3_photos[0]["fallback_url"], "https://cdn.example/11p.jpg")
+            self.assertEqual(len(v3_photos), 2)
+            self.assertEqual(v3_photos[0]["id"], "10")
+            self.assertEqual(v3_photos[0]["media_type"], "video")
+            self.assertEqual(v3_photos[0]["url"], "https://cdn.example/v.mp4")
+            self.assertEqual(v3_photos[1]["id"], "11")
+            self.assertEqual(v3_photos[1]["media_type"], "image")
+            self.assertEqual(v3_photos[1]["taken_at"], "2026-06-01T12:00:00Z")
+            self.assertEqual(v3_photos[1]["fallback_url"], "https://cdn.example/11p.jpg")
 
             # HTTP 429 aborts immediately without trying remaining candidate endpoints
             mock_session.get.reset_mock()
@@ -333,6 +359,8 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "clock_position": "bottom-right",
                     "time_format": "24h",
                     "date_format": "long",
+                    "include_videos": True,
+                    "video_volume": 135,
                 }
             },
             cookies={SESSION_COOKIE_NAME: cookie_val},
@@ -347,6 +375,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(put_data["config"]["slideshow"]["show_date"])
         self.assertEqual(put_data["config"]["slideshow"]["clock_style"], "editorial")
         self.assertEqual(put_data["config"]["slideshow"]["clock_position"], "bottom-right")
+        self.assertEqual(put_data["config"]["slideshow"]["video_volume"], 100)
 
         # Change admin password
         pw_res = await self.nf.handle_change_password(
