@@ -1,0 +1,16 @@
+[Unit]
+Description=NixFrame Digital Photo Frame Service
+After=network-online.target avahi-daemon.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/nixframe
+ExecStart=/opt/nixframe/.venv/bin/python /opt/nixframe/main.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

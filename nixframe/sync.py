@@ -1,0 +1,808 @@
+"""Photo source adapters: Demo generator, Local folder, and Nixplay web client."""
+
+from __future__ import annotations
+
+import logging
+import math
+import time
+from datetime import datetime, timedelta, timezone
+from io import BytesIO
+from pathlib import Path
+from typing import Any
+
+import requests
+from PIL import ExifTags, Image, ImageDraw, ImageFont
+
+from .cache import CachedPhotoInput, PhotoCache
+
+logger = logging.getLogger("nixframe.sync")
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+EXIF_DATE_TAG = next((k for k, v in ExifTags.TAGS.items() if v == "DateTimeOriginal"), None)
+
+
+def _extract_taken_at(path: Path) -> str:
+    if path.suffix.lower() in (".jpg", ".jpeg"):
+        try:
+            with Image.open(path) as img:
+                exif = img.getexif()
+                if exif and EXIF_DATE_TAG in exif:
+                    raw = str(exif[EXIF_DATE_TAG])
+                    dt = datetime.strptime(raw, "%Y:%m:%d %H:%M:%S")
+                    return dt.replace(tzinfo=timezone.utc).isoformat()
+        except Exception:
+            pass
+    mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc)
+    return mtime.isoformat()
+
+
+class DemoSource:
+    """Generates varied aspect-ratio sample photos so transitions & fit modes work immediately."""
+
+    SAMPLE_SPECS = [
+        ("Sunset Ridge", (1920, 1080), (255, 118, 87), (45, 29, 82), "16:9 Landscape"),
+        ("Alpine Portrait", (1080, 1440), (42, 157, 143), (24, 58, 74), "3:4 Portrait (Tests Fit / Blur-Fill)"),
+        ("Emerald Panorama", (2100, 900), (26, 117, 159), (118, 200, 147), "21:9 Ultrawide"),
+        ("Golden Hour Square", (1200, 1200), (244, 162, 97), (155, 34, 38), "1:1 Square"),
+        ("Nordic Midnight", (1920, 1080), (19, 42, 76), (86, 171, 196), "16:9 Landscape"),
+        ("Botanical Study", (1000, 1500), (88, 129, 87), (218, 215, 205), "2:3 Vertical Portrait"),
+        ("Desert Horizon", (1920, 1280), (231, 111, 81), (233, 196, 106), "3:2 DSLR"),
+        ("Violet Mist", (1600, 1000), (114, 9, 183), (76, 201, 240), "16:10 Frame"),
+    ]
+
+    def sync(self, cache: PhotoCache, cfg: dict[str, Any]) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        synced_at = now.isoformat()
+        cache_cfg = cfg["cache"]
+        keep_ids: set[str] = set()
+        added = 0
+
+        for idx, (title, size, c1, c2, subtitle) in enumerate(self.SAMPLE_SPECS):
+            photo_id = f"demo:{idx}:{title.lower().replace(' ', '-')}"
+            keep_ids.add(photo_id)
+            if cache.has_photo(photo_id):
+                continue
+
+            raw_bytes = self._render_card(title, subtitle, size, c1, c2, idx)
+            taken_at = (now - timedelta(days=idx)).isoformat()
+            cache.store_image_bytes(
+                CachedPhotoInput(
+                    photo_id=photo_id,
+                    source="demo",
+                    filename=f"{title}.jpg",
+                    title=title,
+                    taken_at=taken_at,
+                    sort_index=idx,
+                ),
+                raw_bytes,
+                synced_at=synced_at,
+                target_width=cache_cfg["target_width"],
+                target_height=cache_cfg["target_height"],
+                jpeg_quality=cache_cfg["jpeg_quality"],
+            )
+            added += 1
+
+        removed = cache.replace_source_set("demo", keep_ids)
+        return {"source": "demo", "added": added, "removed": removed, "total": len(keep_ids)}
+
+    def _render_card(
+        self,
+        title: str,
+        subtitle: str,
+        size: tuple[int, int],
+        c1: tuple[int, int, int],
+        c2: tuple[int, int, int],
+        seed: int,
+    ) -> bytes:
+        w, h = size
+        img = Image.new("RGB", (w, h))
+        draw = ImageDraw.Draw(img)
+
+        # Smooth vertical gradient
+        for y in range(h):
+            t = y / max(1, h - 1)
+            r = int(c1[0] * (1 - t) + c2[0] * t)
+            g = int(c1[1] * (1 - t) + c2[1] * t)
+            b = int(c1[2] * (1 - t) + c2[2] * t)
+            draw.line([(0, y), (w, y)], fill=(r, g, b))
+
+        # Subtle layered geometric hills / sun for visual interest during Ken Burns / transitions
+        sun_x = int(w * (0.25 + (seed % 4) * 0.16))
+        sun_y = int(h * 0.34)
+        sun_r = int(min(w, h) * 0.14)
+        draw.ellipse(
+            [(sun_x - sun_r, sun_y - sun_r), (sun_x + sun_r, sun_y + sun_r)],
+            fill=(255, 245, 225),
+        )
+
+        # Mountain silhouette layers
+        for layer in range(3):
+            base_y = int(h * (0.62 + layer * 0.11))
+            shade = max(15, 55 - layer * 15)
+            points = [(0, h)]
+            steps = 28
+            for i in range(steps + 1):
+                px = int(w * i / steps)
+                wave = math.sin(i * 0.55 + seed + layer * 1.4) * (h * 0.06)
+                wave += math.cos(i * 1.1 + layer) * (h * 0.025)
+                points.append((px, int(base_y + wave)))
+            points.append((w, h))
+            draw.polygon(points, fill=(shade, shade + 6, shade + 14))
+
+        # Crisp label
+        font = ImageFont.load_default()
+        draw.text((int(w * 0.06), int(h * 0.06)), f"NixFrame Demo  •  {title}", fill=(255, 255, 255), font=font)
+        draw.text((int(w * 0.06), int(h * 0.06) + 22), subtitle, fill=(230, 235, 245), font=font)
+
+        buf = BytesIO()
+        img.save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
+
+
+class LocalFolderSource:
+    """Syncs photos from a local directory on the Raspberry Pi."""
+
+    def __init__(self, base_dir: Path) -> None:
+        self.base_dir = base_dir
+
+    def sync(self, cache: PhotoCache, cfg: dict[str, Any]) -> dict[str, Any]:
+        raw_dir = Path(cfg["source"].get("local_dir") or "data/local_photos")
+        folder = raw_dir if raw_dir.is_absolute() else (self.base_dir / raw_dir)
+        folder.mkdir(parents=True, exist_ok=True)
+
+        files = sorted(
+            p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
+        )
+        synced_at = datetime.now(timezone.utc).isoformat()
+        cache_cfg = cfg["cache"]
+        keep_ids: set[str] = set()
+        added = 0
+
+        for idx, path in enumerate(files):
+            stat = path.stat()
+            photo_id = f"local:{path.name}:{int(stat.st_mtime)}:{stat.st_size}"
+            keep_ids.add(photo_id)
+            if cache.has_photo(photo_id):
+                continue
+
+            cache.store_image_bytes(
+                CachedPhotoInput(
+                    photo_id=photo_id,
+                    source="local",
+                    filename=path.name,
+                    title=path.stem.replace("_", " ").replace("-", " "),
+                    taken_at=_extract_taken_at(path),
+                    sort_index=idx,
+                ),
+                path.read_bytes(),
+                synced_at=synced_at,
+                target_width=cache_cfg["target_width"],
+                target_height=cache_cfg["target_height"],
+                jpeg_quality=cache_cfg["jpeg_quality"],
+            )
+            added += 1
+
+        removed = cache.replace_source_set("local", keep_ids)
+        return {
+            "source": "local",
+            "folder": str(folder),
+            "added": added,
+            "removed": removed,
+            "total": len(keep_ids),
+        }
+
+
+class NixplayAbortError(RuntimeError):
+    """Raised on HTTP 429 / bot-challenge responses to stop immediately."""
+
+
+class NixplayClient:
+    """
+    Isolated Nixplay web API adapter.
+
+    Nixplay has no official public API; this mimics the web dashboard login and
+    album endpoints. If Nixplay updates routes or enables CAPTCHA/Cloudflare,
+    adjustments are isolated to this class.
+    """
+
+    BASE_URL = "https://api.nixplay.com"
+    AUTH_ATTEMPTS = (
+        ("https://api.nixplay.com/www-login/", "form"),
+        ("https://api.nixplay.com/www-login/", "json"),
+        ("https://app.nixplay.com/api/v3/auth/login", "json"),
+        ("https://my.nixplay.com/api/v3/auth/login", "json"),
+        ("https://login.nixplay.com/api/login", "json"),
+    )
+
+    def __init__(
+        self,
+        timeout: int = 20,
+        session: requests.Session | None = None,
+        request_delay: float = 1.5,
+        sleep_fn: Any = None,
+    ) -> None:
+        self.timeout = timeout
+        self.session = session or requests.Session()
+        self.request_delay = max(0.0, float(request_delay))
+        self.sleep_fn = sleep_fn or time.sleep
+        self._last_request_at: float | None = None
+        self.session.headers.update(
+            {
+                "User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+                "Accept": "application/json, text/plain, */*",
+                "Origin": "https://app.nixplay.com",
+                "Referer": "https://app.nixplay.com/",
+            }
+        )
+        self.token: str | None = None
+
+    def _throttle(self, min_interval: float) -> None:
+        if min_interval <= 0:
+            self._last_request_at = time.monotonic()
+            return
+        now = time.monotonic()
+        if self._last_request_at is not None:
+            elapsed = now - self._last_request_at
+            if elapsed < min_interval:
+                self.sleep_fn(min_interval - elapsed)
+        self._last_request_at = time.monotonic()
+
+    def _check_abort_response(self, resp: requests.Response, url: str) -> None:
+        if resp.status_code == 429 or resp.headers.get("cf-mitigated"):
+            summary = self._resp_summary(resp)
+            logger.warning("Nixplay aborted request at %s -> %s", url, summary)
+            retry_after = resp.headers.get("Retry-After", "")
+            hint = f" (Retry-After={retry_after}s)" if retry_after else ""
+            raise NixplayAbortError(
+                f"Nixplay rate-limited or challenged request at {url} -> HTTP {resp.status_code}{hint}. Stopping sync."
+            )
+
+    def _resp_summary(self, resp: requests.Response) -> str:
+        ctype = resp.headers.get("Content-Type", "unknown").split(";")[0].strip()
+        cf_mit = resp.headers.get("cf-mitigated", "")
+        server = resp.headers.get("Server", "")
+        body = " ".join((resp.text or "").split())[:220]
+        parts = [f"HTTP {resp.status_code}", f"type={ctype}"]
+        if resp.url:
+            parts.append(f"final_url={resp.url}")
+        if cf_mit:
+            parts.append(f"cf-mitigated={cf_mit}")
+        elif "cloudflare" in server.lower():
+            parts.append(f"server={server}")
+        if body:
+            parts.append(f"body={body!r}")
+        return " | ".join(parts)
+
+    def apply_session_credential(self, credential: str) -> None:
+        cred = credential.strip()
+        if not cred:
+            return
+        if cred.lower().startswith("bearer "):
+            self.token = cred[7:].strip()
+            self.session.headers["Authorization"] = f"Bearer {self.token}"
+            logger.info("NixplayClient: using configured Bearer token")
+        elif "=" not in cred and cred.count(".") == 2:
+            self.token = cred
+            self.session.headers["Authorization"] = f"Bearer {self.token}"
+            logger.info("NixplayClient: using configured JWT token")
+        else:
+            self.session.headers["Cookie"] = cred
+            logger.info("NixplayClient: using configured browser Cookie header")
+
+    def _preflight_csrf(self) -> None:
+        api_delay = min(0.5, self.request_delay)
+        for url in ("https://app.nixplay.com/", "https://api.nixplay.com/www-login/"):
+            try:
+                self._throttle(api_delay)
+                resp = self.session.get(url, timeout=self.timeout)
+                cookie_names = list(self.session.cookies.keys())
+                logger.info(
+                    "Nixplay preflight GET %s -> HTTP %s (cookies=%s, final=%s)",
+                    url,
+                    resp.status_code,
+                    cookie_names,
+                    resp.url,
+                )
+            except Exception as exc:
+                logger.warning("Nixplay preflight GET %s failed: %s", url, exc)
+
+        csrf = self.session.cookies.get("csrftoken") or self.session.cookies.get("XSRF-TOKEN")
+        if csrf:
+            self.session.headers["X-CSRFToken"] = csrf
+            self.session.headers["X-XSRF-TOKEN"] = csrf
+
+    def login(self, email: str, password: str, session_credential: str = "") -> dict[str, Any]:
+        if session_credential.strip():
+            self.apply_session_credential(session_credential)
+            return {"ok": True, "endpoint": "session_credential", "has_token": bool(self.token)}
+
+        if not email or not password:
+            raise ValueError("Nixplay email and password (or a session cookie/token) are required.")
+
+        self._preflight_csrf()
+
+        errors: list[str] = []
+        payload = {"email": email, "password": password, "username": email}
+
+        for url, mode in self.AUTH_ATTEMPTS:
+            try:
+                kwargs: dict[str, Any] = {"timeout": self.timeout}
+                if mode == "form":
+                    kwargs["data"] = payload
+                else:
+                    kwargs["json"] = payload
+
+                self._throttle(min(0.5, self.request_delay))
+                resp = self.session.post(url, **kwargs)
+                self._check_abort_response(resp, url)
+                summary = self._resp_summary(resp)
+                ctype = resp.headers.get("Content-Type", "").lower()
+
+                if resp.status_code in (200, 201, 204):
+                    if "text/html" in ctype:
+                        msg = f"{url} ({mode}) returned HTML instead of auth JSON ({summary})"
+                        logger.warning("Nixplay login rejected: %s", msg)
+                        errors.append(msg)
+                        continue
+
+                    data: dict[str, Any] = {}
+                    if resp.content and "json" in ctype:
+                        try:
+                            parsed = resp.json()
+                            if isinstance(parsed, dict):
+                                data = parsed
+                        except ValueError:
+                            pass
+
+                    if data.get("success") is False or data.get("error") or data.get("errors"):
+                        msg = f"{url} ({mode}) returned API error ({summary})"
+                        logger.warning("Nixplay login rejected: %s", msg)
+                        errors.append(msg)
+                        continue
+
+                    token = (
+                        data.get("token")
+                        or data.get("access_token")
+                        or data.get("authToken")
+                        or (data.get("data") or {}).get("token")
+                    )
+                    if token:
+                        self.token = str(token)
+                        self.session.headers["Authorization"] = f"Bearer {self.token}"
+
+                    cookie_names = list(self.session.cookies.keys())
+                    if not token and not cookie_names:
+                        msg = f"{url} ({mode}) returned {resp.status_code} without token or cookies ({summary})"
+                        logger.warning("Nixplay login inconclusive: %s", msg)
+                        errors.append(msg)
+                        continue
+
+                    logger.info(
+                        "Nixplay login succeeded via %s (%s) token=%s cookies=%s",
+                        url,
+                        mode,
+                        bool(self.token),
+                        cookie_names,
+                    )
+                    return {"ok": True, "endpoint": url, "has_token": bool(self.token)}
+
+                msg = f"{url} ({mode}) -> {summary}"
+                logger.warning("Nixplay login attempt failed: %s", msg)
+                errors.append(msg)
+            except NixplayAbortError:
+                raise
+            except Exception as exc:
+                msg = f"{url} ({mode}) -> {type(exc).__name__}: {exc}"
+                logger.warning("Nixplay login exception: %s", msg)
+                errors.append(msg)
+
+        raise RuntimeError(
+            "Nixplay login failed across all known endpoints. Details: " + " || ".join(errors)
+        )
+
+    def list_albums(self) -> list[dict[str, Any]]:
+        candidates = (
+            f"{self.BASE_URL}/v3/playlists",
+            f"{self.BASE_URL}/v3/albums",
+            f"{self.BASE_URL}/playlists/web/",
+            f"{self.BASE_URL}/v2/albums/",
+            f"{self.BASE_URL}/albums/",
+            f"{self.BASE_URL}/albums/web/",
+            "https://app.nixplay.com/api/v3/albums",
+        )
+        errors: list[str] = []
+        for url in candidates:
+            try:
+                self._throttle(min(0.5, self.request_delay))
+                resp = self.session.get(url, timeout=self.timeout)
+                self._check_abort_response(resp, url)
+                summary = self._resp_summary(resp)
+                ctype = resp.headers.get("Content-Type", "").lower()
+                if resp.status_code == 200 and "text/html" not in ctype:
+                    payload = resp.json()
+                    if isinstance(payload, list):
+                        albums = payload
+                    elif isinstance(payload, dict):
+                        albums = (
+                            payload.get("albums")
+                            or payload.get("playlists")
+                            or payload.get("results")
+                            or payload.get("data")
+                            or []
+                        )
+                        if isinstance(albums, dict):
+                            albums = albums.get("albums") or albums.get("playlists") or albums.get("items") or []
+                    else:
+                        albums = []
+
+                    sample_keys = sorted(albums[0].keys()) if albums and isinstance(albums[0], dict) else []
+                    logger.info(
+                        "Nixplay fetched %d albums/playlists from %s (sample_keys=%s)",
+                        len(albums),
+                        url,
+                        sample_keys,
+                    )
+                    normalized: list[dict[str, Any]] = []
+                    for a in albums:
+                        if not isinstance(a, dict):
+                            continue
+                        album_id = (
+                            a.get("id")
+                            or a.get("albumId")
+                            or a.get("album_id")
+                            or a.get("playlistId")
+                            or a.get("playlist_id")
+                            or a.get("pk")
+                            or a.get("uuid")
+                            or a.get("slug")
+                            or a.get("name")
+                            or a.get("title")
+                        )
+                        album_name = a.get("name") or a.get("title") or album_id
+                        count_val = (
+                            a.get("photoCount")
+                            or a.get("photo_count")
+                            or a.get("slidesCount")
+                            or a.get("slides_count")
+                            or a.get("items_count")
+                            or a.get("count")
+                            or a.get("total")
+                            or 0
+                        )
+                        hints = [
+                            str(a[k])
+                            for k in ("pictures_url", "photos_url", "slides_url", "items_url", "url", "href")
+                            if isinstance(a.get(k), str) and a.get(k)
+                        ]
+                        normalized.append(
+                            {
+                                "id": str(album_id),
+                                "name": str(album_name),
+                                "count": int(count_val),
+                                "hint_urls": hints,
+                            }
+                        )
+                    return normalized
+                msg = f"{url} -> {summary}"
+                logger.warning("Nixplay album list attempt failed: %s", msg)
+                errors.append(msg)
+            except NixplayAbortError:
+                raise
+            except Exception as exc:
+                msg = f"{url} -> {type(exc).__name__}: {exc}"
+                logger.warning("Nixplay album list exception: %s", msg)
+                errors.append(msg)
+
+        raise RuntimeError("Failed to fetch Nixplay album list: " + " || ".join(errors))
+
+    def list_album_photos(
+        self, album_identifier: str, hint_urls: list[str] | None = None
+    ) -> list[dict[str, Any]]:
+        from urllib.parse import quote
+
+        enc_id = quote(str(album_identifier), safe="")
+        raw_candidates: list[str] = []
+        for h in hint_urls or []:
+            if h.startswith("http://") or h.startswith("https://"):
+                raw_candidates.append(h)
+            elif h.startswith("/"):
+                raw_candidates.append(f"{self.BASE_URL}{h}")
+
+        raw_candidates.extend(
+            [
+                f"{self.BASE_URL}/v3/playlists/{enc_id}/slides",
+                f"{self.BASE_URL}/v3/playlists/{enc_id}/photos",
+                f"{self.BASE_URL}/v3/playlists/{enc_id}/items",
+                f"{self.BASE_URL}/v3/playlists/{enc_id}",
+                f"{self.BASE_URL}/v3/albums/{enc_id}/photos",
+                f"{self.BASE_URL}/v3/albums/{enc_id}/items",
+                f"{self.BASE_URL}/v3/albums/{enc_id}",
+                f"{self.BASE_URL}/playlists/web/{enc_id}/",
+                f"{self.BASE_URL}/playlists/web/{enc_id}/slides/",
+                f"{self.BASE_URL}/playlists/web/{enc_id}/items/",
+                f"{self.BASE_URL}/playlists/web/{enc_id}/pictures/",
+                f"{self.BASE_URL}/playlists/{enc_id}/",
+                f"{self.BASE_URL}/playlists/{enc_id}/slides/",
+                f"{self.BASE_URL}/playlists/{enc_id}/items/",
+                f"{self.BASE_URL}/playlist/{enc_id}/slides/",
+                f"{self.BASE_URL}/playlist/{enc_id}/items/",
+                f"{self.BASE_URL}/playlist/slides/{enc_id}/",
+                f"{self.BASE_URL}/slides/web/?playlist_id={enc_id}",
+                f"{self.BASE_URL}/slides/web/?playlist={enc_id}",
+                f"{self.BASE_URL}/albums/web/{enc_id}/",
+                f"{self.BASE_URL}/albums/web/{enc_id}/pictures/",
+                f"{self.BASE_URL}/albums/web/{enc_id}/photos/",
+                f"{self.BASE_URL}/albums/web/{enc_id}/items/",
+                f"{self.BASE_URL}/album/{enc_id}/",
+                f"{self.BASE_URL}/album/{enc_id}/items/",
+                f"{self.BASE_URL}/album/{enc_id}/pictures/",
+                f"{self.BASE_URL}/album/{enc_id}/photos/",
+                f"{self.BASE_URL}/pictures/web/?album_id={enc_id}",
+                f"{self.BASE_URL}/pictures/web/?album={enc_id}",
+                f"{self.BASE_URL}/v2/albums/{enc_id}/pictures",
+                f"{self.BASE_URL}/albums/{enc_id}/photos/",
+                f"{self.BASE_URL}/albums/{enc_id}/pictures/",
+                f"https://app.nixplay.com/api/v3/albums/{enc_id}/photos",
+            ]
+        )
+
+        # Deduplicate while preserving order
+        candidates = list(dict.fromkeys(raw_candidates))
+        logger.info("Nixplay listing photos for album_id=%r across %d candidate URLs", album_identifier, len(candidates))
+
+        errors: list[str] = []
+        for url in candidates:
+            try:
+                self._throttle(min(0.5, self.request_delay))
+                resp = self.session.get(url, timeout=self.timeout)
+                self._check_abort_response(resp, url)
+                summary = self._resp_summary(resp)
+                ctype = resp.headers.get("Content-Type", "").lower()
+                if resp.status_code == 200 and "text/html" not in ctype:
+                    payload = resp.json()
+                    if isinstance(payload, list):
+                        items = payload
+                    elif isinstance(payload, dict):
+                        items = (
+                            payload.get("photos")
+                            or payload.get("pictures")
+                            or payload.get("slides")
+                            or payload.get("items")
+                            or payload.get("results")
+                            or payload.get("media")
+                            or payload.get("data")
+                            or []
+                        )
+                        if isinstance(items, dict):
+                            items = (
+                                items.get("photos")
+                                or items.get("pictures")
+                                or items.get("slides")
+                                or items.get("items")
+                                or []
+                            )
+                    else:
+                        items = []
+
+                    sample_keys = sorted(items[0].keys()) if items and isinstance(items[0], dict) else []
+                    normalized: list[dict[str, Any]] = []
+                    for idx, item in enumerate(items):
+                        if not isinstance(item, dict):
+                            continue
+                        media_type = str(item.get("mediaType") or item.get("media_type") or "").lower()
+                        if media_type and "video" in media_type:
+                            continue
+                        photo_url = (
+                            item.get("originalUrl")
+                            or item.get("original_url")
+                            or item.get("previewUrl")
+                            or item.get("url")
+                            or item.get("s3Url")
+                            or item.get("s3_url")
+                            or item.get("picture_url")
+                            or item.get("image_url")
+                            or item.get("full_url")
+                            or item.get("large_url")
+                            or item.get("download_url")
+                            or item.get("src")
+                        )
+                        if not photo_url:
+                            continue
+                        raw_date = (
+                            item.get("dateTaken")
+                            or item.get("date_taken")
+                            or item.get("taken_at")
+                            or item.get("dbDateCreated")
+                            or item.get("timestamp")
+                            or item.get("sortDate")
+                            or item.get("sort_date")
+                            or item.get("uploadedAt")
+                            or item.get("uploaded_at")
+                            or item.get("createdAt")
+                            or item.get("created_at")
+                        )
+                        taken_at = self._normalize_timestamp(raw_date)
+                        normalized.append(
+                            {
+                                "id": str(
+                                    item.get("mediaItemId")
+                                    or item.get("playlistItemId")
+                                    or item.get("dbId")
+                                    or item.get("id")
+                                    or item.get("picture_id")
+                                    or item.get("photoId")
+                                    or item.get("md5")
+                                    or photo_url
+                                ),
+                                "url": str(photo_url),
+                                "fallback_url": str(item.get("previewUrl") or item.get("thumbnailUrl") or ""),
+                                "filename": str(
+                                    item.get("filename") or item.get("name") or item.get("title") or f"photo_{idx}.jpg"
+                                ),
+                                "title": str(
+                                    item.get("caption") or item.get("title") or item.get("filename") or ""
+                                ),
+                                "taken_at": taken_at,
+                                "sort_index": idx,
+                            }
+                        )
+                    logger.info(
+                        "Nixplay fetched %d/%d photos from %s (sample_keys=%s)",
+                        len(normalized),
+                        len(items),
+                        url,
+                        sample_keys,
+                    )
+                    if items and not normalized:
+                        logger.warning("Nixplay returned %d items at %s but none had recognized URL keys (%s)", len(items), url, sample_keys)
+                        errors.append(f"{url} -> unrecognized item keys {sample_keys}")
+                        continue
+                    return normalized
+                msg = f"{url} -> {summary}"
+                logger.warning("Nixplay photo list attempt failed: %s", msg)
+                errors.append(msg)
+            except NixplayAbortError:
+                raise
+            except Exception as exc:
+                msg = f"{url} -> {type(exc).__name__}: {exc}"
+                logger.warning("Nixplay photo list exception: %s", msg)
+                errors.append(msg)
+
+        raise RuntimeError(
+            f"Failed to list photos for Nixplay album '{album_identifier}': " + " || ".join(errors)
+        )
+
+    def _normalize_timestamp(self, val: Any) -> str:
+        if val is None or val == "":
+            return datetime.now(timezone.utc).isoformat()
+        if isinstance(val, (int, float)):
+            ts = float(val)
+            if ts > 1e12:
+                ts /= 1000.0
+            return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+        raw = str(val).strip()
+        if raw.isdigit():
+            ts = float(raw)
+            if ts > 1e12:
+                ts /= 1000.0
+            return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+        return raw
+
+    def download_photo(self, url: str, fallback_url: str = "") -> bytes:
+        # S3 presigned URLs reject requests carrying Nixplay's Authorization/Cookie headers
+        urls = [url]
+        if fallback_url and fallback_url != url:
+            urls.append(fallback_url)
+
+        last_exc: Exception | None = None
+        for idx, target in enumerate(urls):
+            try:
+                self._throttle(self.request_delay)
+                resp = requests.get(
+                    target,
+                    timeout=self.timeout,
+                    headers={"User-Agent": self.session.headers.get("User-Agent", "Mozilla/5.0")},
+                )
+                self._check_abort_response(resp, target)
+                resp.raise_for_status()
+                return resp.content
+            except NixplayAbortError:
+                raise
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "Nixplay media download failed (attempt %d/%d): %s",
+                    idx + 1,
+                    len(urls),
+                    exc,
+                )
+        assert last_exc is not None
+        raise last_exc
+
+
+class NixplaySource:
+    """Syncs photos from a Nixplay album into the local PhotoCache."""
+
+    def __init__(self, email: str, password: str, session_cookie: str = "") -> None:
+        self.email = email
+        self.password = password
+        self.session_cookie = session_cookie
+
+    def sync(self, cache: PhotoCache, cfg: dict[str, Any]) -> dict[str, Any]:
+        target_album = cfg["source"].get("nixplay_album", "").strip()
+        if not target_album:
+            raise ValueError("No Nixplay album name or ID configured.")
+
+        delay = float(cfg["source"].get("request_delay_seconds", 1.5))
+        client = NixplayClient(request_delay=delay)
+        client.login(self.email, self.password, session_credential=self.session_cookie)
+        albums = client.list_albums()
+        match = next(
+            (a for a in albums if a["id"] == target_album or a["name"].lower() == target_album.lower()),
+            None,
+        )
+        album_id = match["id"] if match else target_album
+        hint_urls = match.get("hint_urls", []) if match else []
+        logger.info("Nixplay matched target=%r -> album_id=%r (matched=%s)", target_album, album_id, bool(match))
+
+        remote_photos = client.list_album_photos(album_id, hint_urls=hint_urls)
+        max_photos = int(cfg["source"].get("max_photos", 100))
+        if max_photos > 0 and len(remote_photos) > max_photos:
+            # Sort newest first before limiting download count to save bandwidth & SD space
+            remote_photos.sort(key=lambda p: p["taken_at"], reverse=True)
+            remote_photos = remote_photos[:max_photos]
+
+        to_fetch = sum(1 for item in remote_photos if not cache.has_photo(f"nixplay:{album_id}:{item['id']}"))
+        if to_fetch > 0:
+            logger.info(
+                "Nixplay sync starting: %d new photos to download (delay=%.1fs, total_selected=%d)",
+                to_fetch,
+                delay,
+                len(remote_photos),
+            )
+
+        synced_at = datetime.now(timezone.utc).isoformat()
+        cache_cfg = cfg["cache"]
+        keep_ids: set[str] = set()
+        added = 0
+
+        for item in remote_photos:
+            photo_id = f"nixplay:{album_id}:{item['id']}"
+            keep_ids.add(photo_id)
+            if cache.has_photo(photo_id):
+                continue
+
+            try:
+                raw_bytes = client.download_photo(item["url"], fallback_url=item.get("fallback_url", ""))
+                cache.store_image_bytes(
+                    CachedPhotoInput(
+                        photo_id=photo_id,
+                        source="nixplay",
+                        filename=item["filename"],
+                        title=item["title"],
+                        taken_at=item["taken_at"],
+                        sort_index=item["sort_index"],
+                    ),
+                    raw_bytes,
+                    synced_at=synced_at,
+                    target_width=cache_cfg["target_width"],
+                    target_height=cache_cfg["target_height"],
+                    jpeg_quality=cache_cfg["jpeg_quality"],
+                )
+                added += 1
+                if added % 10 == 0 or added == to_fetch:
+                    logger.info("Nixplay sync progress: %d/%d new photos cached", added, to_fetch)
+            except Exception as exc:
+                # Fail fast so we never hammer the remote site with repeated failing requests
+                raise RuntimeError(
+                    f"Sync stopped after {added}/{to_fetch} new photos due to error on '{item.get('filename')}': {exc}"
+                ) from exc
+
+        removed = cache.replace_source_set("nixplay", keep_ids)
+        return {
+            "source": "nixplay",
+            "album": target_album,
+            "added": added,
+            "removed": removed,
+            "total": len(keep_ids),
+        }

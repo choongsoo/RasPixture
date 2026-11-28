@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NixFrame Settings</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --card: #171d27;
+      --border: #283142;
+      --text: #e8edf5;
+      --muted: #93a1b7;
+      --accent: #4f8cff;
+      --accent-hover: #3b78eb;
+      --ok: #2ecc71;
+      --warn: #f39c12;
+      --err: #e74c3c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 16px 60px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .btn {
+      background: #232c3b;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: #2d384b; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .banner-warn {
+      background: rgba(243, 156, 18, 0.14);
+      border: 1px solid rgba(243, 156, 18, 0.35);
+      color: #ffd080;
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+      display: none;
+    }
+
+    .status-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.05rem; font-weight: 600; margin-top: 3px; }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .pill-ok { background: rgba(46, 204, 113, 0.16); color: var(--ok); }
+    .pill-warn { background: rgba(243, 156, 18, 0.16); color: var(--warn); }
+    .pill-err { background: rgba(231, 76, 60, 0.16); color: var(--err); }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      margin: 0 0 14px;
+      font-size: 1.08rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    input[type="time"],
+    input[type="url"],
+    select {
+      background: #10151e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 0.95rem;
+      width: 100%;
+    }
+    input[type="color"] {
+      height: 39px;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #10151e;
+      padding: 3px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      font-size: 0.92rem;
+      padding-top: 8px;
+    }
+    .days-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .day-chip {
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #10151e;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.82rem;
+    }
+    .day-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    .note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(79, 140, 255, 0.1);
+      border: 1px solid rgba(79, 140, 255, 0.25);
+      font-size: 0.85rem;
+      color: #c9dcff;
+    }
+    .error-box {
+      margin-top: 10px;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: rgba(231, 76, 60, 0.14);
+      border: 1px solid rgba(231, 76, 60, 0.35);
+      color: #ffb8b0;
+      font-size: 0.85rem;
+      display: none;
+    }
+    #toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1f2937;
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+      z-index: 100;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+    .hidden { display: none; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid transparent;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+    .tab-btn.active {
+      background: #232c3b;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .meter-card {
+      background: #10151e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .meter-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+    .meter-title { color: var(--muted); font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .meter-val { font-size: 1.25rem; font-weight: 700; }
+    .meter-track {
+      width: 100%;
+      height: 8px;
+      background: #1f2735;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.35s ease, background 0.35s ease;
+    }
+    .meter-fill.warn { background: var(--warn); }
+    .meter-fill.err { background: var(--err); }
+    .meter-sub { color: var(--muted); font-size: 0.82rem; }
+
+    .log-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .log-box {
+      background: #0a0d12;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      height: 360px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.8rem;
+      line-height: 1.5;
+    }
+    .log-line {
+      white-space: pre-wrap;
+      word-break: break-word;
+      padding: 2px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    }
+    .log-ts { color: #64748b; }
+    .log-name { color: #7dd3fc; }
+    .log-lvl-INFO { color: #93c5fd; font-weight: 600; }
+    .log-lvl-WARNING { color: #fbbf24; font-weight: 600; }
+    .log-lvl-ERROR, .log-lvl-CRITICAL { color: #f87171; font-weight: 700; }
+    .log-lvl-DEBUG { color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>NixFrame Control</h1>
+        <div class="sub">Access URLs: <span id="mdns-url">loading...</span></div>
+      </div>
+      <div class="actions">
+        <a class="btn" href="/display?preview=1" target="_blank">Preview Slideshow</a>
+        <button class="btn" id="btn-sync" type="button">Sync Now</button>
+        <button class="btn" id="btn-power-toggle" type="button">Screen: --</button>
+        <button class="btn btn-primary" id="btn-save" type="button">Save &amp; Apply</button>
+        <button class="btn" id="btn-logout" type="button">Log Out</button>
+      </div>
+    </header>
+
+    <div class="banner-warn" id="default-pw-banner">
+      You are currently using the default admin password (<code>nixframe</code>). Please set a custom password below.
+    </div>
+    <div class="note" id="setup-pending-banner" style="display:none;margin-bottom:16px;margin-top:0;">
+      The frame display is currently showing the <strong>First-Time Setup URL screen</strong>. Click <strong>Save &amp; Apply</strong> to start the slideshow on the Pi display (or click <strong>Preview Slideshow</strong> to preview in a browser tab).
+    </div>
+
+    <div class="status-bar">
+      <div class="stat">
+        <div class="stat-label">Sync Status</div>
+        <div class="stat-val" id="stat-sync">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Playlist / Cached</div>
+        <div class="stat-val" id="stat-photos">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Display Power</div>
+        <div class="stat-val" id="stat-power">--</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Last Sync</div>
+        <div class="stat-val" id="stat-last-sync">--</div>
+      </div>
+    </div>
+
+    <div class="error-box" id="sync-error"></div>
+
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-btn-settings" type="button" onclick="switchTab('settings')">Settings</button>
+      <button class="tab-btn" id="tab-btn-system" type="button" onclick="switchTab('system')">System Status &amp; Logs</button>
+    </div>
+
+    <div id="tab-settings">
+    <form id="settings-form">
+      <section class="card">
+        <h2>Photo Source &amp; Sync</h2>
+        <div class="grid">
+          <label>
+            Source Mode
+            <select id="src-mode">
+              <option value="demo">Demo (Sample Art &amp; Aspect Ratios)</option>
+              <option value="nixplay">Nixplay Cloud Account</option>
+              <option value="local">Local Folder (or rclone / Syncthing)</option>
+            </select>
+          </label>
+          <label>
+            Sync Interval
+            <select id="src-interval">
+              <option value="60">Every 1 hour</option>
+              <option value="180">Every 3 hours</option>
+              <option value="360">Every 6 hours</option>
+              <option value="720">Every 12 hours</option>
+              <option value="1440">Once a day</option>
+            </select>
+          </label>
+          <label>
+            Download Rate Limit
+            <select id="src-delay">
+              <option value="0.5">Fast (0.5s / photo)</option>
+              <option value="1.5">Balanced (1.5s / photo)</option>
+              <option value="3">Gentle (3s / photo)</option>
+              <option value="5">Very Gentle (5s / photo)</option>
+            </select>
+          </label>
+          <label>
+            Photos to Include
+            <select id="src-max">
+              <option value="25">Most recent 25</option>
+              <option value="50">Most recent 50</option>
+              <option value="100">Most recent 100</option>
+              <option value="200">Most recent 200</option>
+              <option value="500">Most recent 500</option>
+              <option value="0">All photos</option>
+            </select>
+          </label>
+          <label>
+            Playback Order
+            <select id="src-sort">
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="shuffle">Shuffle (within recent limit)</option>
+              <option value="album">Album order</option>
+            </select>
+          </label>
+        </div>
+
+        <div id="local-fields" class="grid hidden" style="margin-top:14px;">
+          <label>
+            Local Photos Folder Path
+            <input type="text" id="src-local-dir" placeholder="data/local_photos" />
+          </label>
+        </div>
+
+        <div id="nixplay-fields" class="hidden" style="margin-top:14px;">
+          <div class="grid">
+            <label>
+              Nixplay Email
+              <input type="text" id="np-email" placeholder="you@example.com" />
+            </label>
+            <label>
+              Nixplay Password
+              <input type="password" id="np-password" placeholder="••••••••" />
+            </label>
+            <label>
+              Album Name or ID
+              <input type="text" id="np-album" placeholder="Family Album" />
+            </label>
+            <label>
+              Session Cookie or Bearer Token (Optional Fallback)
+              <input type="password" id="np-cookie" placeholder="Paste Cookie or Bearer token if login is blocked" />
+            </label>
+            <div style="display:flex;align-items:flex-end;">
+              <button class="btn" id="btn-test-nixplay" type="button" style="width:100%;justify-content:center;">
+                Test Nixplay Login &amp; List Albums
+              </button>
+            </div>
+          </div>
+          <div id="np-albums-list" class="note hidden"></div>
+          <div class="note">
+            Nixplay has no official public API, so this adapter uses reverse-engineered web endpoints. If direct email/password login fails (e.g., Cloudflare, CAPTCHA, or changed endpoint), check <strong>System Status &amp; Logs</strong> for exact HTTP details or paste a session Cookie / Bearer token from <code>app.nixplay.com</code>.
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Slideshow &amp; Display Fit</h2>
+        <div class="grid">
+          <label>
+            Photo Display Duration (seconds)
+            <input type="number" id="ss-duration" min="2" max="3600" />
+          </label>
+          <label>
+            Transition Effect
+            <select id="ss-transition">
+              <option value="crossfade">Crossfade</option>
+              <option value="ken-burns">Ken Burns (Slow Pan &amp; Zoom)</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+              <option value="slide-up">Slide Up</option>
+              <option value="zoom-in">Zoom In</option>
+              <option value="zoom-out">Zoom Out</option>
+              <option value="blur">Blur Dissolve</option>
+              <option value="flip">3D Flip</option>
+              <option value="random">Randomize Every Slide</option>
+            </select>
+          </label>
+          <label>
+            Transition Duration (ms)
+            <input type="number" id="ss-trans-ms" min="150" max="5000" step="50" />
+          </label>
+          <label>
+            Mismatched Aspect Ratio Mode
+            <select id="ss-fit">
+              <option value="blur-fill">Blur Fill (Blurred backdrop + full photo)</option>
+              <option value="contain">Fit / Letterbox (Show entire photo)</option>
+              <option value="cover">Fill / Crop (Edge-to-edge)</option>
+            </select>
+          </label>
+          <label>
+            Letterbox Background Color
+            <input type="color" id="ss-bg" />
+          </label>
+        </div>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;margin-top:8px;">
+          <label class="check-row" style="flex-direction:row;">
+            <input type="checkbox" id="ss-clock" /> Show time
+          </label>
+          <label class="check-row" style="flex-direction:row;">
+            <input type="checkbox" id="ss-date" /> Show date
+          </label>
+          <label class="check-row" style="flex-direction:row;">
+            <input type="checkbox" id="ss-caption" /> Show photo title &amp; date
+          </label>
+        </div>
+
+        <div class="grid" style="margin-top:14px;">
+          <label>
+            Clock &amp; Date Style
+            <select id="ss-clock-style">
+              <option value="minimal">Minimal (Light sans-serif)</option>
+              <option value="pill">Frosted Glass Pill</option>
+              <option value="editorial">Editorial (Serif + divider)</option>
+              <option value="bold">Bold Ambient (Large display)</option>
+            </select>
+          </label>
+          <label>
+            Clock &amp; Date Placement
+            <select id="ss-clock-pos">
+              <option value="top-right">Top Right</option>
+              <option value="top-left">Top Left</option>
+              <option value="bottom-right">Bottom Right</option>
+              <option value="bottom-left">Bottom Left</option>
+              <option value="center">Center</option>
+            </select>
+          </label>
+          <label>
+            Time Format
+            <select id="ss-time-fmt">
+              <option value="12h">12-hour (e.g. 9:41 PM)</option>
+              <option value="24h">24-hour (e.g. 21:41)</option>
+            </select>
+          </label>
+          <label>
+            Date Format
+            <select id="ss-date-fmt">
+              <option value="short">Short (Nov 27)</option>
+              <option value="medium">Medium (Fri, Nov 27)</option>
+              <option value="long">Long (Friday, November 27, 2026)</option>
+              <option value="numeric">Numeric (11/27/2026)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Display Schedule &amp; Power</h2>
+        <div class="grid">
+          <label>
+            On Time
+            <input type="time" id="dp-on" />
+          </label>
+          <label>
+            Off Time
+            <input type="time" id="dp-off" />
+          </label>
+          <label>
+            Power Control Method (Pi 4)
+            <select id="dp-backend">
+              <option value="auto">Auto-detect (wlr-randr / ddcutil / cec)</option>
+              <option value="wlr-randr">Wayland HDMI (wlr-randr)</option>
+              <option value="ddcutil">Monitor DDC/CI (ddcutil)</option>
+              <option value="cec">TV HDMI-CEC (cec-client)</option>
+              <option value="software">Software Black Screen Only</option>
+            </select>
+          </label>
+          <label>
+            HDMI Output Name (Wayland)
+            <input type="text" id="dp-output" placeholder="HDMI-A-1" />
+          </label>
+        </div>
+
+        <label class="check-row" style="flex-direction:row;margin-top:10px;">
+          <input type="checkbox" id="dp-enabled" /> Enable daily active schedule
+        </label>
+
+        <div style="margin-top:10px;">
+          <div style="font-size:0.86rem;color:var(--muted);">Active Days</div>
+          <div class="days-row" id="dp-days"></div>
+        </div>
+
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn" type="button" onclick="setPower('on')">Force Screen On</button>
+          <button class="btn" type="button" onclick="setPower('off')">Force Screen Off</button>
+          <button class="btn" type="button" onclick="setPower('schedule')">Follow Schedule</button>
+          <button class="btn" type="button" onclick="showSetupScreen()">Show First-Time URL Screen</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Admin Password</h2>
+        <div class="grid">
+          <label>
+            Current Password
+            <input type="password" id="pw-current" autocomplete="current-password" />
+          </label>
+          <label>
+            New Password (min 6 chars)
+            <input type="password" id="pw-new" autocomplete="new-password" />
+          </label>
+          <label>
+            Confirm New Password
+            <input type="password" id="pw-confirm" autocomplete="new-password" />
+          </label>
+          <div style="display:flex;align-items:flex-end;">
+            <button class="btn" id="btn-change-pw" type="button" style="width:100%;justify-content:center;">
+              Update Password
+            </button>
+          </div>
+        </div>
+      </section>
+    </form>
+    </div>
+
+    <div id="tab-system" class="hidden">
+      <section class="card">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+          <div>
+            <h2 style="margin:0;border:none;padding:0;">Hardware &amp; Realtime Utilization</h2>
+            <div class="sub" id="sys-hw-summary">Detecting hardware...</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <label class="check-row" style="flex-direction:row;padding-top:0;">
+              <input type="checkbox" id="sys-autorefresh" checked /> Auto-refresh (2s)
+            </label>
+            <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="meter-card">
+            <div class="meter-head">
+              <span class="meter-title">CPU Utilization</span>
+              <span class="meter-val" id="sys-cpu-pct">--%</span>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="sys-cpu-bar"></div></div>
+            <div class="meter-sub" id="sys-cpu-sub">Load: --</div>
+          </div>
+
+          <div class="meter-card">
+            <div class="meter-head">
+              <span class="meter-title">Memory (RAM)</span>
+              <span class="meter-val" id="sys-mem-pct">--%</span>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="sys-mem-bar"></div></div>
+            <div class="meter-sub" id="sys-mem-sub">-- / --</div>
+          </div>
+
+          <div class="meter-card">
+            <div class="meter-head">
+              <span class="meter-title">Storage (Disk)</span>
+              <span class="meter-val" id="sys-disk-pct">--%</span>
+            </div>
+            <div class="meter-track"><div class="meter-fill" id="sys-disk-bar"></div></div>
+            <div class="meter-sub" id="sys-disk-sub">-- / --</div>
+          </div>
+
+          <div class="meter-card">
+            <div class="meter-head">
+              <span class="meter-title">Runtime &amp; Thermals</span>
+              <span class="meter-val" id="sys-temp">--</span>
+            </div>
+            <div class="meter-sub" id="sys-runtime-sub" style="margin-top:6px;">Uptime: --</div>
+            <div class="meter-sub" id="sys-cache-sub" style="margin-top:4px;">Photo cache: --</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Program Log</h2>
+        <div class="log-toolbar">
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <select id="log-level-filter" style="width:auto;">
+              <option value="">All Levels (INFO+)</option>
+              <option value="WARNING">Warnings &amp; Errors</option>
+              <option value="ERROR">Errors Only</option>
+            </select>
+            <label class="check-row" style="flex-direction:row;padding-top:0;">
+              <input type="checkbox" id="log-autoscroll" checked /> Auto-scroll
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn" id="btn-log-download" type="button">Download .txt</button>
+            <button class="btn" id="btn-log-clear" type="button">Clear Log</button>
+          </div>
+        </div>
+        <div class="log-box" id="log-box">Loading logs...</div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast">Saved</div>
+
+  <script>
+    const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let activeDays = new Set([0, 1, 2, 3, 4, 5, 6]);
+    let currentPower = { is_on: true, reason: "schedule" };
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2600);
+    }
+
+    function renderDays() {
+      const container = $("dp-days");
+      container.innerHTML = "";
+      DAY_NAMES.forEach((name, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "day-chip" + (activeDays.has(idx) ? " active" : "");
+        btn.textContent = name;
+        btn.onclick = () => {
+          if (activeDays.has(idx)) activeDays.delete(idx);
+          else activeDays.add(idx);
+          renderDays();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function updateSourceVisibility() {
+      const mode = $("src-mode").value;
+      $("local-fields").classList.toggle("hidden", mode !== "local");
+      $("nixplay-fields").classList.toggle("hidden", mode !== "nixplay");
+    }
+
+    function populateForm(cfg) {
+      $("src-mode").value = cfg.source.mode;
+      $("src-interval").value = String(cfg.source.sync_interval_minutes);
+      $("src-delay").value = String(cfg.source.request_delay_seconds ?? 1.5);
+      $("src-max").value = String(cfg.source.max_photos);
+      $("src-sort").value = cfg.source.sort_order;
+      $("src-local-dir").value = cfg.source.local_dir || "";
+      $("np-email").value = cfg.source.nixplay_email || "";
+      $("np-password").value = cfg.source.nixplay_password || "";
+      $("np-cookie").value = cfg.source.nixplay_session_cookie || "";
+      $("np-album").value = cfg.source.nixplay_album || "";
+
+      $("ss-duration").value = cfg.slideshow.duration_seconds;
+      $("ss-transition").value = cfg.slideshow.transition;
+      $("ss-trans-ms").value = cfg.slideshow.transition_ms;
+      $("ss-fit").value = cfg.slideshow.fit_mode;
+      $("ss-bg").value = cfg.slideshow.background_color || "#000000";
+      $("ss-clock").checked = Boolean(cfg.slideshow.show_clock);
+      $("ss-date").checked = Boolean(cfg.slideshow.show_date);
+      $("ss-clock-style").value = cfg.slideshow.clock_style || "minimal";
+      $("ss-clock-pos").value = cfg.slideshow.clock_position || "top-right";
+      $("ss-time-fmt").value = cfg.slideshow.time_format || "12h";
+      $("ss-date-fmt").value = cfg.slideshow.date_format || "medium";
+      $("ss-caption").checked = Boolean(cfg.slideshow.show_caption);
+
+      $("dp-enabled").checked = Boolean(cfg.display_power.schedule_enabled);
+      $("dp-on").value = cfg.display_power.on_time;
+      $("dp-off").value = cfg.display_power.off_time;
+      $("dp-backend").value = cfg.display_power.backend;
+      $("dp-output").value = cfg.display_power.output_name;
+      activeDays = new Set(cfg.display_power.active_days || [0, 1, 2, 3, 4, 5, 6]);
+      renderDays();
+      updateSourceVisibility();
+    }
+
+    function updateStatusUI(status) {
+      if (!status) return;
+      if (Array.isArray(status.urls) && status.urls.length > 0) {
+        $("mdns-url").textContent = status.urls.join("  •  ");
+      } else if (status.mdns_url) {
+        $("mdns-url").textContent = status.mdns_url;
+      }
+
+      $("default-pw-banner").style.display = status.is_default_password ? "block" : "none";
+      $("setup-pending-banner").style.display = status.setup_completed === false ? "block" : "none";
+
+      const sync = status.sync || {};
+      const state = sync.state || "idle";
+      const cls = state === "error" ? "pill-err" : state === "syncing" ? "pill-warn" : "pill-ok";
+      $("stat-sync").innerHTML = `<span class="pill ${cls}">${state.toUpperCase()}</span>`;
+      $("stat-photos").textContent = `${status.playlist_count ?? 0} / ${status.cached_count ?? 0}`;
+      $("stat-last-sync").textContent = sync.last_sync_at
+        ? new Date(sync.last_sync_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        : "Never";
+
+      const errEl = $("sync-error");
+      if (sync.last_error) {
+        errEl.textContent = "Sync error: " + sync.last_error;
+        errEl.style.display = "block";
+      } else {
+        errEl.style.display = "none";
+      }
+
+      if (status.power) {
+        currentPower = status.power;
+        const pCls = status.power.is_on ? "pill-ok" : "pill-warn";
+        $("stat-power").innerHTML = `<span class="pill ${pCls}">${status.power.is_on ? "ON" : "OFF"}</span> (${status.power.reason})`;
+        $("btn-power-toggle").textContent = status.power.is_on ? "Turn Screen Off" : "Turn Screen On";
+      }
+    }
+
+    async function apiFetch(url, opts) {
+      const res = await fetch(url, opts);
+      if (res.status === 401) {
+        location.href = "/login";
+        throw new Error("Session expired");
+      }
+      return res;
+    }
+
+    async function loadInitial() {
+      const [cfgRes, statusRes] = await Promise.all([apiFetch("/api/config"), apiFetch("/api/status")]);
+      populateForm(await cfgRes.json());
+      updateStatusUI(await statusRes.json());
+    }
+
+    async function saveSettings(extraPatch = {}) {
+      const payload = {
+        ...extraPatch,
+        source: {
+          mode: $("src-mode").value,
+          sync_interval_minutes: Number($("src-interval").value),
+          request_delay_seconds: Number($("src-delay").value),
+          max_photos: Number($("src-max").value),
+          sort_order: $("src-sort").value,
+          local_dir: $("src-local-dir").value.trim(),
+          nixplay_email: $("np-email").value.trim(),
+          nixplay_password: $("np-password").value,
+          nixplay_session_cookie: $("np-cookie").value.trim(),
+          nixplay_album: $("np-album").value.trim(),
+        },
+        slideshow: {
+          duration_seconds: Number($("ss-duration").value),
+          transition: $("ss-transition").value,
+          transition_ms: Number($("ss-trans-ms").value),
+          fit_mode: $("ss-fit").value,
+          background_color: $("ss-bg").value,
+          show_clock: $("ss-clock").checked,
+          show_date: $("ss-date").checked,
+          clock_style: $("ss-clock-style").value,
+          clock_position: $("ss-clock-pos").value,
+          time_format: $("ss-time-fmt").value,
+          date_format: $("ss-date-fmt").value,
+          show_caption: $("ss-caption").checked,
+        },
+        display_power: {
+          schedule_enabled: $("dp-enabled").checked,
+          on_time: $("dp-on").value,
+          off_time: $("dp-off").value,
+          backend: $("dp-backend").value,
+          output_name: $("dp-output").value.trim() || "HDMI-A-1",
+          active_days: Array.from(activeDays).sort((a, b) => a - b),
+        },
+      };
+
+      const res = await apiFetch("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      populateForm(data.config);
+      updateStatusUI(data.status);
+      showToast("Settings saved & slideshow updated");
+    }
+
+    async function showSetupScreen() {
+      await saveSettings({ setup_completed: false });
+      showToast("Display switched to First-Time Setup screen");
+    }
+
+    async function setPower(action) {
+      const res = await apiFetch("/api/power", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const power = await res.json();
+      updateStatusUI({ ...(await (await apiFetch("/api/status")).json()), power });
+      showToast(`Screen power: ${action}`);
+    }
+
+    $("src-mode").addEventListener("change", updateSourceVisibility);
+    $("btn-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
+    $("btn-sync").addEventListener("click", async () => {
+      await apiFetch("/api/sync", { method: "POST" });
+      showToast("Sync queued");
+      setTimeout(async () => updateStatusUI(await (await apiFetch("/api/status")).json()), 500);
+    });
+    $("btn-power-toggle").addEventListener("click", () => {
+      setPower(currentPower.is_on ? "off" : "on");
+    });
+    $("btn-logout").addEventListener("click", async () => {
+      await fetch("/logout", { method: "POST" });
+      location.href = "/login";
+    });
+
+    $("btn-change-pw").addEventListener("click", async () => {
+      const current_password = $("pw-current").value;
+      const new_password = $("pw-new").value;
+      const confirm = $("pw-confirm").value;
+      if (new_password !== confirm) {
+        showToast("New passwords do not match");
+        return;
+      }
+      const res = await apiFetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_password, new_password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast(data.error || "Password update failed");
+        return;
+      }
+      $("pw-current").value = "";
+      $("pw-new").value = "";
+      $("pw-confirm").value = "";
+      $("default-pw-banner").style.display = "none";
+      showToast("Admin password updated");
+    });
+
+    $("btn-test-nixplay").addEventListener("click", async () => {
+      const listEl = $("np-albums-list");
+      listEl.classList.remove("hidden");
+      listEl.textContent = "Testing Nixplay login...";
+      const res = await apiFetch("/api/nixplay/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: $("np-email").value.trim(),
+          password: $("np-password").value,
+          session_cookie: $("np-cookie").value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        listEl.textContent = "Login test failed (see System Status & Logs for HTTP details): " + data.error;
+        return;
+      }
+      if (!data.albums || data.albums.length === 0) {
+        listEl.textContent = "Logged in, but no albums returned.";
+        return;
+      }
+      listEl.innerHTML = "Albums found (click to select): " +
+        data.albums.map((a) => `<button type="button" class="btn" style="padding:3px 8px;margin:2px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
+    });
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = async (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.sync || msg.power || msg.type === "display_update") {
+          const res = await apiFetch("/api/status");
+          updateStatusUI(await res.json());
+        }
+      };
+      ws.onclose = () => setTimeout(connectWs, 3000);
+    }
+
+    loadInitial();
+    connectWs();
+
+    let activeTab = "settings";
+    let sysPollTimer = null;
+    let latestLogs = [];
+
+    function fmtBytes(bytes) {
+      if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let idx = 0;
+      let val = bytes;
+      while (val >= 1024 && idx < units.length - 1) {
+        val /= 1024;
+        idx++;
+      }
+      return `${val.toFixed(idx >= 2 ? 1 : 0)} ${units[idx]}`;
+    }
+
+    function fmtUptime(secs) {
+      if (secs === null || secs === undefined) return "--";
+      const d = Math.floor(secs / 86400);
+      const h = Math.floor((secs % 86400) / 3600);
+      const m = Math.floor((secs % 3600) / 60);
+      const s = secs % 60;
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m ${s}s`;
+    }
+
+    function setBar(el, pct) {
+      const clamped = Math.max(0, Math.min(100, pct || 0));
+      el.style.width = `${clamped}%`;
+      el.classList.remove("warn", "err");
+      if (clamped >= 90) el.classList.add("err");
+      else if (clamped >= 75) el.classList.add("warn");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function renderSystemData(data) {
+      const m = data.metrics || {};
+      const hw = m.hardware || {};
+      const cpu = m.cpu || {};
+      const mem = m.memory || {};
+      const st = m.storage || {};
+
+      $("sys-hw-summary").textContent =
+        `${hw.model || "Unknown"}  •  ${hw.os || ""} (${hw.arch || ""})  •  Python ${hw.python || ""}`;
+
+      $("sys-cpu-pct").textContent = `${cpu.usage_percent ?? 0}%`;
+      setBar($("sys-cpu-bar"), cpu.usage_percent);
+      $("sys-cpu-sub").textContent =
+        `${hw.cores || 1} cores  •  Load: ${cpu.load_1m} / ${cpu.load_5m} / ${cpu.load_15m}`;
+
+      $("sys-mem-pct").textContent = `${mem.percent ?? 0}%`;
+      setBar($("sys-mem-bar"), mem.percent);
+      $("sys-mem-sub").textContent = `${fmtBytes(mem.used_bytes)} / ${fmtBytes(mem.total_bytes)} used`;
+
+      $("sys-disk-pct").textContent = `${st.percent ?? 0}%`;
+      setBar($("sys-disk-bar"), st.percent);
+      $("sys-disk-sub").textContent =
+        `${fmtBytes(st.used_bytes)} / ${fmtBytes(st.total_bytes)} (${fmtBytes(st.free_bytes)} free)`;
+
+      $("sys-temp").textContent = cpu.temperature_c !== null && cpu.temperature_c !== undefined
+        ? `${cpu.temperature_c}°C`
+        : "N/A";
+      $("sys-runtime-sub").textContent =
+        `OS Uptime: ${fmtUptime(hw.os_uptime_seconds)}  •  App: ${fmtUptime(hw.app_uptime_seconds)}`;
+      $("sys-cache-sub").textContent = `Photo Cache Size: ${fmtBytes(st.cache_bytes)}`;
+
+      latestLogs = Array.isArray(data.logs) ? data.logs : [];
+      const box = $("log-box");
+      if (latestLogs.length === 0) {
+        box.innerHTML = `<div style="color:var(--muted);">No log entries matching filter.</div>`;
+        return;
+      }
+      box.innerHTML = latestLogs.map((entry) => {
+        const ts = new Date(entry.ts).toLocaleTimeString([], { hour12: false });
+        return `<div class="log-line"><span class="log-ts">${ts}</span> <span class="log-lvl-${escapeHtml(entry.level)}">[${escapeHtml(entry.level)}]</span> <span class="log-name">${escapeHtml(entry.logger)}</span>: ${escapeHtml(entry.message)}</div>`;
+      }).join("");
+      if ($("log-autoscroll").checked) {
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    async function refreshSystemStatus() {
+      const level = $("log-level-filter").value;
+      const qs = new URLSearchParams({ limit: "300" });
+      if (level) qs.set("level", level);
+      const res = await apiFetch(`/api/system?${qs.toString()}`);
+      renderSystemData(await res.json());
+    }
+
+    function startSysPolling() {
+      stopSysPolling();
+      if (activeTab === "system" && $("sys-autorefresh").checked) {
+        sysPollTimer = setInterval(() => {
+          refreshSystemStatus().catch(() => {});
+        }, 2000);
+      }
+    }
+
+    function stopSysPolling() {
+      if (sysPollTimer) {
+        clearInterval(sysPollTimer);
+        sysPollTimer = null;
+      }
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      $("tab-settings").classList.toggle("hidden", tab !== "settings");
+      $("tab-system").classList.toggle("hidden", tab !== "system");
+      $("tab-btn-settings").classList.toggle("active", tab === "settings");
+      $("tab-btn-system").classList.toggle("active", tab === "system");
+      if (tab === "system") {
+        refreshSystemStatus().catch(() => {});
+        startSysPolling();
+      } else {
+        stopSysPolling();
+      }
+    }
+
+    $("sys-autorefresh").addEventListener("change", startSysPolling);
+    $("btn-sys-refresh").addEventListener("click", () => refreshSystemStatus());
+    $("log-level-filter").addEventListener("change", () => refreshSystemStatus());
+    $("btn-log-clear").addEventListener("click", async () => {
+      await apiFetch("/api/logs/clear", { method: "POST" });
+      await refreshSystemStatus();
+      showToast("Program log cleared");
+    });
+    $("btn-log-download").addEventListener("click", () => {
+      const text = latestLogs.map((e) => `${e.ts} [${e.level}] ${e.logger}: ${e.message}`).join("\n");
+      const blob = new Blob([text], { type: "text/plain" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `nixframe-log-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.txt`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+  </script>
+</body>
+</html>

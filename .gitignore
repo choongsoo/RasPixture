@@ -1,0 +1,15 @@
+# Runtime data, credentials, and cached photos
+data/
+
+# Python artifacts & environments
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# OS / Editor files
+.DS_Store
+*.swp
+*.swo

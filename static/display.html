@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NixFrame Display</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      cursor: none;
+      user-select: none;
+    }
+
+    #stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      perspective: 1400px;
+      background: #000;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      opacity: 0;
+      will-change: transform, opacity, filter;
+      backface-visibility: hidden;
+    }
+
+    .slide-bg {
+      position: absolute;
+      inset: -40px;
+      background-position: center;
+      background-size: cover;
+      filter: blur(28px) brightness(0.55) saturate(1.2);
+      transform: scale(1.08);
+      display: none;
+    }
+
+    .slide-img {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: contain;
+      z-index: 1;
+    }
+
+    #stage.fit-contain .slide-bg { display: none; }
+    #stage.fit-contain .slide-img { object-fit: contain; }
+
+    #stage.fit-cover .slide-bg { display: none; }
+    #stage.fit-cover .slide-img { object-fit: cover; }
+
+    #stage.fit-blur-fill .slide-bg { display: block; }
+    #stage.fit-blur-fill .slide-img { object-fit: contain; }
+
+    @keyframes kenBurnsAnim {
+      0% { transform: scale(1.0) translate3d(0, 0, 0); }
+      100% { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
+    }
+    .ken-burns-active .slide-img {
+      animation: kenBurnsAnim var(--slide-duration, 10s) ease-in-out forwards;
+    }
+
+    #clock {
+      position: fixed;
+      z-index: 20;
+      color: rgba(255, 255, 255, 0.94);
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      pointer-events: none;
+    }
+
+    /* Placements */
+    #clock.pos-top-left { top: 28px; left: 32px; align-items: flex-start; text-align: left; }
+    #clock.pos-top-right { top: 28px; right: 32px; align-items: flex-end; text-align: right; }
+    #clock.pos-bottom-left { bottom: 28px; left: 32px; align-items: flex-start; text-align: left; }
+    #clock.pos-bottom-right { bottom: 28px; right: 32px; align-items: flex-end; text-align: right; }
+    #clock.pos-center {
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      align-items: center;
+      text-align: center;
+    }
+
+    /* Style: Minimal */
+    #clock.style-minimal {
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+    }
+    #clock.style-minimal #clock-time {
+      font-size: clamp(28px, 4vw, 56px);
+      font-weight: 300;
+      letter-spacing: 0.03em;
+      line-height: 1.05;
+    }
+    #clock.style-minimal #clock-date {
+      font-size: clamp(14px, 1.6vw, 22px);
+      font-weight: 400;
+      opacity: 0.86;
+      letter-spacing: 0.04em;
+    }
+
+    /* Style: Frosted Pill */
+    #clock.style-pill {
+      background: rgba(12, 16, 24, 0.48);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 12px 20px;
+      border-radius: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    #clock.style-pill #clock-time {
+      font-size: clamp(24px, 3.3vw, 46px);
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      line-height: 1.08;
+    }
+    #clock.style-pill #clock-date {
+      font-size: clamp(13px, 1.35vw, 18px);
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.82);
+    }
+
+    /* Style: Editorial Serif */
+    #clock.style-editorial {
+      font-family: Georgia, "Times New Roman", serif;
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+      gap: 6px;
+    }
+    #clock.style-editorial #clock-time {
+      font-size: clamp(30px, 4.2vw, 60px);
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      line-height: 1.02;
+    }
+    #clock.style-editorial #clock-date {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: clamp(12px, 1.25vw, 17px);
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      opacity: 0.88;
+      border-top: 1px solid rgba(255, 255, 255, 0.35);
+      padding-top: 5px;
+    }
+
+    /* Style: Bold Ambient */
+    #clock.style-bold {
+      text-shadow: 0 4px 22px rgba(0, 0, 0, 0.9);
+      gap: 4px;
+    }
+    #clock.style-bold #clock-time {
+      font-size: clamp(40px, 6vw, 84px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 0.98;
+    }
+    #clock.style-bold #clock-date {
+      font-size: clamp(15px, 1.8vw, 24px);
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      opacity: 0.9;
+    }
+
+    #caption {
+      position: fixed;
+      left: 32px;
+      bottom: 24px;
+      z-index: 20;
+      color: rgba(255, 255, 255, 0.88);
+      background: rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 15px;
+      max-width: 65vw;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: none;
+      transition: bottom 0.25s ease;
+    }
+    #caption.caption-raised {
+      bottom: 120px;
+    }
+
+    #empty-msg {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: #aaa;
+      gap: 10px;
+      z-index: 15;
+      text-align: center;
+      padding: 24px;
+    }
+
+    /* First-launch setup screen for headless/keyboardless Raspberry Pi */
+    #setup-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: radial-gradient(circle at 20% 20%, #1b2840 0%, #0b0f17 70%);
+      color: #eef3fb;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px;
+    }
+    #setup-screen.visible { display: flex; }
+    .setup-box {
+      max-width: 820px;
+      width: 100%;
+      background: rgba(20, 27, 39, 0.9);
+      border: 1px solid #2e3b52;
+      border-radius: 20px;
+      padding: 38px 42px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .setup-badge {
+      display: inline-block;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: rgba(79, 140, 255, 0.16);
+      color: #8ab4ff;
+      font-size: 0.9rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 14px;
+    }
+    .setup-title {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .setup-desc {
+      font-size: clamp(16px, 2vw, 20px);
+      color: #b4c2d8;
+      margin-bottom: 28px;
+      line-height: 1.5;
+    }
+    .url-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .url-pill {
+      background: #0d121b;
+      border: 1px solid #354764;
+      border-radius: 12px;
+      padding: 14px 20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(20px, 3vw, 32px);
+      color: #6ea8fe;
+      letter-spacing: 0.01em;
+    }
+    .default-pw {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 10px;
+      background: rgba(243, 156, 18, 0.14);
+      border: 1px solid rgba(243, 156, 18, 0.35);
+      color: #ffd080;
+      font-size: 1.05rem;
+      margin-bottom: 14px;
+    }
+    .setup-foot {
+      color: #8b9ab3;
+      font-size: 0.95rem;
+      margin-top: 8px;
+    }
+
+    #sleep-overlay {
+      position: fixed;
+      inset: 0;
+      background: #000;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease;
+    }
+    #sleep-overlay.asleep {
+      opacity: 1;
+      pointer-events: all;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="fit-blur-fill">
+    <div id="slide-a" class="slide">
+      <div class="slide-bg"></div>
+      <img class="slide-img" alt="" />
+    </div>
+    <div id="slide-b" class="slide">
+      <div class="slide-bg"></div>
+      <img class="slide-img" alt="" />
+    </div>
+  </div>
+
+  <div id="clock" class="pos-top-right style-minimal">
+    <div id="clock-time"></div>
+    <div id="clock-date"></div>
+  </div>
+  <div id="caption"></div>
+  <div id="empty-msg" style="display:none;">
+    <h2>No photos cached yet</h2>
+    <p id="empty-urls"></p>
+  </div>
+
+  <div id="setup-screen">
+    <div class="setup-box">
+      <div class="setup-badge">First-Time Setup</div>
+      <div class="setup-title">Welcome to NixFrame</div>
+      <div class="setup-desc">
+        Open this address from any phone or computer on the same network to choose your album, transitions, and schedule:
+      </div>
+      <div class="url-list" id="setup-urls"></div>
+      <div class="default-pw" id="setup-default-pw" style="display:none;">
+        Default Admin Password: <strong>nixframe</strong> (change it in Settings)
+      </div>
+      <div class="setup-foot">
+        Once you save your settings remotely, this screen will automatically start the slideshow.
+      </div>
+    </div>
+  </div>
+
+  <div id="sleep-overlay"></div>
+
+  <script>
+    const TRANSITIONS = [
+      "crossfade",
+      "slide-left",
+      "slide-right",
+      "slide-up",
+      "zoom-in",
+      "zoom-out",
+      "ken-burns",
+      "blur",
+      "flip",
+    ];
+
+    const stage = document.getElementById("stage");
+    const slides = [document.getElementById("slide-a"), document.getElementById("slide-b")];
+    const clockEl = document.getElementById("clock");
+    const clockTimeEl = document.getElementById("clock-time");
+    const clockDateEl = document.getElementById("clock-date");
+    const captionEl = document.getElementById("caption");
+    const emptyEl = document.getElementById("empty-msg");
+    const emptyUrlsEl = document.getElementById("empty-urls");
+    const setupEl = document.getElementById("setup-screen");
+    const setupUrlsEl = document.getElementById("setup-urls");
+    const setupPwEl = document.getElementById("setup-default-pw");
+    const sleepEl = document.getElementById("sleep-overlay");
+
+    let activeSlot = 0;
+    let playlist = [];
+    let currentIndex = -1;
+    let timerId = null;
+    let isAwake = true;
+    const isPreviewMode = new URLSearchParams(location.search).get("preview") === "1";
+    let setupCompleted = true;
+    let slideshow = {
+      duration_seconds: 10,
+      transition: "crossfade",
+      transition_ms: 900,
+      fit_mode: "blur-fill",
+      background_color: "#000000",
+      show_clock: false,
+      show_date: false,
+      clock_style: "minimal",
+      clock_position: "top-right",
+      time_format: "12h",
+      date_format: "medium",
+      show_caption: true,
+    };
+
+    function formatDisplayDate(now, fmt) {
+      if (fmt === "short") {
+        return now.toLocaleDateString([], { month: "short", day: "numeric" });
+      }
+      if (fmt === "long") {
+        return now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+      }
+      if (fmt === "numeric") {
+        return now.toLocaleDateString();
+      }
+      return now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    }
+
+    function updateClock() {
+      const showAny = Boolean(slideshow.show_clock || slideshow.show_date);
+      clockEl.style.display = showAny ? "flex" : "none";
+      if (!showAny) return;
+
+      const now = new Date();
+      if (slideshow.show_clock) {
+        const use12h = slideshow.time_format !== "24h";
+        clockTimeEl.textContent = now.toLocaleTimeString([], {
+          hour: use12h ? "numeric" : "2-digit",
+          minute: "2-digit",
+          hour12: use12h,
+        });
+        clockTimeEl.style.display = "block";
+      } else {
+        clockTimeEl.style.display = "none";
+      }
+
+      if (slideshow.show_date) {
+        clockDateEl.textContent = formatDisplayDate(now, slideshow.date_format || "medium");
+        clockDateEl.style.display = "block";
+      } else {
+        clockDateEl.style.display = "none";
+      }
+    }
+    setInterval(updateClock, 1000);
+
+    function applySetupState(state) {
+      if (isPreviewMode) {
+        setupCompleted = true;
+      } else if (typeof state.setup_completed === "boolean") {
+        setupCompleted = state.setup_completed;
+      }
+      const urls = Array.isArray(state.urls) ? state.urls : [];
+      if (urls.length > 0) {
+        setupUrlsEl.innerHTML = urls.map((u) => `<div class="url-pill">${u}</div>`).join("");
+        emptyUrlsEl.textContent = `Configure your photo source at ${urls[0]}`;
+      }
+      if (typeof state.is_default_password === "boolean") {
+        setupPwEl.style.display = state.is_default_password ? "inline-block" : "none";
+      }
+      setupEl.classList.toggle("visible", !setupCompleted);
+
+      if (setupCompleted && isAwake && playlist.length > 0 && currentIndex === -1) {
+        showNextSlide(true);
+      }
+    }
+
+    function applySlideshowConfig(ss) {
+      if (!ss) return;
+      slideshow = ss;
+      stage.style.backgroundColor = ss.background_color || "#000000";
+      stage.classList.remove("fit-contain", "fit-cover", "fit-blur-fill");
+      stage.classList.add("fit-" + (ss.fit_mode || "blur-fill"));
+      document.documentElement.style.setProperty("--slide-duration", `${ss.duration_seconds}s`);
+
+      clockEl.className = `pos-${ss.clock_position || "top-right"} style-${ss.clock_style || "minimal"}`;
+      const showAnyClock = Boolean(ss.show_clock || ss.show_date);
+      captionEl.classList.toggle("caption-raised", showAnyClock && (ss.clock_position === "bottom-left"));
+      updateClock();
+      captionEl.style.display = ss.show_caption && playlist.length > 0 ? "block" : "none";
+
+      if (setupCompleted && isAwake && playlist.length > 0) {
+        scheduleNext();
+      }
+    }
+
+    function applyPower(power) {
+      if (!power) return;
+      const nextAwake = Boolean(power.is_on);
+      if (nextAwake === isAwake) return;
+      isAwake = nextAwake;
+      sleepEl.classList.toggle("asleep", !isAwake);
+      if (isAwake && setupCompleted) {
+        scheduleNext();
+      } else {
+        clearTimeout(timerId);
+      }
+    }
+
+    function setPlaylist(items) {
+      playlist = Array.isArray(items) ? items : [];
+      emptyEl.style.display = playlist.length === 0 ? "flex" : "none";
+      captionEl.style.display = slideshow.show_caption && playlist.length > 0 ? "block" : "none";
+
+      if (setupCompleted && playlist.length > 0 && currentIndex === -1) {
+        showNextSlide(true);
+      } else if (currentIndex >= playlist.length) {
+        currentIndex = 0;
+      }
+    }
+
+    function pickTransition() {
+      const t = slideshow.transition || "crossfade";
+      if (t === "random") {
+        return TRANSITIONS[Math.floor(Math.random() * TRANSITIONS.length)];
+      }
+      return t;
+    }
+
+    function resetSlideStyles(el) {
+      el.style.transition = "none";
+      el.style.transform = "none";
+      el.style.filter = "none";
+      el.classList.remove("ken-burns-active");
+    }
+
+    function setSlideMedia(el, item) {
+      el.querySelector(".slide-img").src = item.url;
+      el.querySelector(".slide-bg").style.backgroundImage = `url("${item.url}")`;
+    }
+
+    function preloadUrl(url) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(true);
+        img.onerror = () => resolve(false);
+        img.src = url;
+      });
+    }
+
+    async function showNextSlide(immediate = false) {
+      clearTimeout(timerId);
+      if (!setupCompleted || !isAwake || playlist.length === 0) return;
+
+      currentIndex = (currentIndex + 1) % playlist.length;
+      const item = playlist[currentIndex];
+      await preloadUrl(item.url);
+
+      const outgoing = slides[activeSlot];
+      const incomingSlot = 1 - activeSlot;
+      const incoming = slides[incomingSlot];
+
+      resetSlideStyles(incoming);
+      setSlideMedia(incoming, item);
+
+      if (immediate) {
+        incoming.style.zIndex = 2;
+        incoming.style.opacity = 1;
+        outgoing.style.zIndex = 1;
+        outgoing.style.opacity = 0;
+        if (slideshow.transition === "ken-burns") {
+          incoming.classList.add("ken-burns-active");
+        }
+        activeSlot = incomingSlot;
+        updateCaption(item);
+        scheduleNext();
+        return;
+      }
+
+      const ms = slideshow.transition_ms || 900;
+      const trans = pickTransition();
+
+      outgoing.style.zIndex = 1;
+      incoming.style.zIndex = 2;
+
+      if (trans === "slide-left") {
+        incoming.style.transform = "translate3d(100%, 0, 0)";
+        incoming.style.opacity = 1;
+      } else if (trans === "slide-right") {
+        incoming.style.transform = "translate3d(-100%, 0, 0)";
+        incoming.style.opacity = 1;
+      } else if (trans === "slide-up") {
+        incoming.style.transform = "translate3d(0, 100%, 0)";
+        incoming.style.opacity = 1;
+      } else if (trans === "zoom-in") {
+        incoming.style.transform = "scale(1.18)";
+        incoming.style.opacity = 0;
+      } else if (trans === "zoom-out") {
+        incoming.style.transform = "scale(0.84)";
+        incoming.style.opacity = 0;
+      } else if (trans === "blur") {
+        incoming.style.filter = "blur(18px)";
+        incoming.style.opacity = 0;
+      } else if (trans === "flip") {
+        incoming.style.transform = "rotateY(88deg)";
+        incoming.style.opacity = 0;
+      } else {
+        incoming.style.opacity = 0;
+      }
+
+      void incoming.offsetWidth;
+
+      const ease = "cubic-bezier(0.22, 0.61, 0.36, 1)";
+      incoming.style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease, filter ${ms}ms ease`;
+      outgoing.style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease, filter ${ms}ms ease`;
+
+      incoming.style.transform = "translate3d(0, 0, 0) scale(1) rotateY(0deg)";
+      incoming.style.filter = "blur(0px)";
+      incoming.style.opacity = 1;
+
+      if (trans === "slide-left") {
+        outgoing.style.transform = "translate3d(-28%, 0, 0)";
+        outgoing.style.opacity = 0.2;
+      } else if (trans === "slide-right") {
+        outgoing.style.transform = "translate3d(28%, 0, 0)";
+        outgoing.style.opacity = 0.2;
+      } else if (trans === "slide-up") {
+        outgoing.style.transform = "translate3d(0, -28%, 0)";
+        outgoing.style.opacity = 0.2;
+      } else if (trans === "blur") {
+        outgoing.style.filter = "blur(18px)";
+        outgoing.style.opacity = 0;
+      } else if (trans === "flip") {
+        outgoing.style.transform = "rotateY(-88deg)";
+        outgoing.style.opacity = 0;
+      } else {
+        outgoing.style.opacity = 0;
+      }
+
+      if (trans === "ken-burns") {
+        incoming.classList.add("ken-burns-active");
+      }
+
+      activeSlot = incomingSlot;
+      updateCaption(item);
+      scheduleNext();
+    }
+
+    function updateCaption(item) {
+      if (!slideshow.show_caption || !item) {
+        captionEl.style.display = "none";
+        return;
+      }
+      const dateStr = item.taken_at ? new Date(item.taken_at).toLocaleDateString() : "";
+      captionEl.textContent = [item.title, dateStr].filter(Boolean).join("  •  ");
+      captionEl.style.display = captionEl.textContent ? "block" : "none";
+    }
+
+    function scheduleNext() {
+      clearTimeout(timerId);
+      if (!setupCompleted || !isAwake || playlist.length <= 1) return;
+      const ms = Math.max(2000, (slideshow.duration_seconds || 10) * 1000);
+      timerId = setTimeout(() => showNextSlide(false), ms);
+    }
+
+    function applyPayload(msg) {
+      applySetupState(msg);
+      if (msg.slideshow) applySlideshowConfig(msg.slideshow);
+      if (msg.power) applyPower(msg.power);
+      if (msg.playlist) setPlaylist(msg.playlist);
+    }
+
+    function connectWebSocket() {
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onmessage = (ev) => applyPayload(JSON.parse(ev.data));
+      ws.onclose = () => setTimeout(connectWebSocket, 3000);
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === " ") showNextSlide(false);
+    });
+
+    connectWebSocket();
+  </script>
+</body>
+</html>
