@@ -16,7 +16,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "server": {
         "host": "0.0.0.0",
         "port": 8420,
-        "hostname": "nixframe",
+        "hostname": "",  # Empty = automatically use the OS hostname (<hostname>.local)
     },
     "auth": {
         "password_hash": "",

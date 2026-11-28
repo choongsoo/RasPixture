@@ -6,15 +6,19 @@ set -euo pipefail
 
 INSTALL_DIR="/opt/nixframe"
 TARGET_USER="${SUDO_USER:-pi}"
-HOSTNAME_LOCAL="nixframe"
+# Use the existing OS hostname by default, or override via HOSTNAME_LOCAL=...
+CURRENT_HOSTNAME="$(hostname -s)"
+HOSTNAME_LOCAL="${HOSTNAME_LOCAL:-${CURRENT_HOSTNAME}}"
 PORT="8420"
 
 echo "==> Installing system dependencies..."
 apt-get update
 apt-get install -y python3-venv python3-pip avahi-daemon wlr-randr chromium curl
 
-echo "==> Setting mDNS hostname to ${HOSTNAME_LOCAL}.local..."
-hostnamectl set-hostname "${HOSTNAME_LOCAL}"
+echo "==> Enabling mDNS for ${HOSTNAME_LOCAL}.local..."
+if [ "${HOSTNAME_LOCAL}" != "${CURRENT_HOSTNAME}" ]; then
+  hostnamectl set-hostname "${HOSTNAME_LOCAL}"
+fi
 systemctl enable --now avahi-daemon
 
 echo "==> Enabling desktop autologin for keyboardless boot..."

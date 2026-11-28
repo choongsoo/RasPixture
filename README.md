@@ -6,7 +6,7 @@ A lightweight, self-contained digital photo (and video) frame client designed fo
 
 ## Features
 
-- **Auto-Boot Kiosk Mode:** Launches fullscreen at boot into your configured slideshow—or, on first boot, shows a **First-Time Setup** screen with the remote Web UI URLs (`http://nixframe.local:8420` + LAN IP).
+- **Auto-Boot Kiosk Mode:** Launches fullscreen at boot into your configured slideshow—or, on first boot, shows a **First-Time Setup** screen with the remote Web UI URLs (`http://<hostname>.local:8420` based on your Pi's configured hostname, e.g., `http://nixframe.local:8420`, plus its LAN IP).
 - **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Settings**, **System**), accessible from any phone or computer on your network. Default password is **`nixframe`**.
 - **Photo & Video Sources:**
   - **Nixplay Cloud Account:** Connects to Nixplay (`/v3/playlists` + `/v3/playlists/{id}/slides`), rate-limits downloads cleanly, fails fast on errors, and caches media locally for offline playback.
@@ -34,7 +34,7 @@ A lightweight, self-contained digital photo (and video) frame client designed fo
    - **Operating System:** **Raspberry Pi OS (64-bit)** *(the standard **Desktop** edition — Bookworm or newer, NOT Lite, since Chromium kiosk uses Wayland/Desktop)*
    - **Storage:** Your microSD card
 3. Click **Next** and choose **Edit Settings** (OS Customisation):
-   - **Hostname:** `nixframe` *(makes the Pi reachable at `nixframe.local`)*
+   - **Hostname:** Choose any hostname you like (this is configurable and determines your Web UI address `http://<hostname>.local:8420`—for example, setting `nixframe` gives `http://nixframe.local:8420`)
    - **Username & Password:** e.g. `pi` and a strong SSH password
    - **Wireless LAN:** Enter your Wi-Fi SSID, password, and country *(or plug in Ethernet)*
    - **Services tab:** Enable **SSH** (`Use password authentication` or your SSH public key) so you can configure the Pi remotely without plugging in a keyboard or mouse.
@@ -45,18 +45,20 @@ A lightweight, self-contained digital photo (and video) frame client designed fo
 
 ## Part 2: Install NixFrame & Enable Automatic Boot
 
-From your Mac or PC, connect to the Pi over SSH (or copy the project first):
+From your Mac or PC, connect to the Pi over SSH using your chosen `<hostname>` (examples below use `nixframe` as the hostname):
 
 ### Step 2: Copy the Program onto the Raspberry Pi
 **Option A — Copy directly from your Mac/PC via `rsync` or `scp`:**
 ```bash
 rsync -av --exclude data --exclude .venv --exclude __pycache__ \
-  /path/to/nixplay/ pi@nixframe.local:~/nixplay/
+  /path/to/nixplay/ pi@<hostname>.local:~/nixplay/
+# Example with hostname "nixframe":
+# rsync -av --exclude data --exclude .venv --exclude __pycache__ /path/to/nixplay/ pi@nixframe.local:~/nixplay/
 ```
 
 **Option B — Clone from Git on the Pi over SSH:**
 ```bash
-ssh pi@nixframe.local
+ssh pi@<hostname>.local   # e.g., ssh pi@nixframe.local
 sudo apt-get update && sudo apt-get install -y git
 git clone <your-git-repo-url> ~/nixplay
 cd ~/nixplay
@@ -68,15 +70,17 @@ cd ~/nixplay
 SSH into the Pi (if not already connected) and run [deploy/setup_pi.sh](file:///Users/clee/Downloads/nixplay/deploy/setup_pi.sh):
 
 ```bash
-ssh pi@nixframe.local
+ssh pi@<hostname>.local   # e.g., ssh pi@nixframe.local
 cd ~/nixplay
 sudo bash deploy/setup_pi.sh
 sudo reboot
 ```
 
+*(By default, `setup_pi.sh` keeps the hostname you chose when installing Raspberry Pi OS. If you ever want to change it during setup, pass `sudo HOSTNAME_LOCAL=myframe bash deploy/setup_pi.sh`, or change it later with `sudo hostnamectl set-hostname <new-name>` / `server.hostname` in `data/config.json`.)*
+
 ### What `deploy/setup_pi.sh` Configures for Auto-Boot
-1. **System packages:** Installs `python3-venv`, `avahi-daemon` (mDNS for `nixframe.local`), `wlr-randr` (Wayland HDMI power control), `chromium`, and `curl`.
-2. **Hostname & mDNS:** Sets the hostname to `nixframe` and enables `avahi-daemon` so the Web UI is reachable at `http://nixframe.local:8420`.
+1. **System packages:** Installs `python3-venv`, `avahi-daemon` (mDNS for `<hostname>.local`), `wlr-randr` (Wayland HDMI power control), `chromium`, and `curl`.
+2. **Hostname & mDNS:** Enables `avahi-daemon` so the Web UI is reachable at `http://<hostname>.local:8420` (for example, `http://nixframe.local:8420`), keeping the hostname configured during OS installation unless overridden.
 3. **Desktop Autologin:** Runs `raspi-config nonint do_boot_behaviour B4` so the Pi boots straight into the Wayland desktop with no keyboard or mouse needed.
 4. **Python Environment & `systemd` Service:** Copies NixFrame to `/opt/nixframe`, creates `/opt/nixframe/.venv`, installs `requirements.txt`, and enables [nixframe.service](file:///Users/clee/Downloads/nixplay/deploy/nixframe.service) to start `main.py` automatically on every boot (and restart if it ever exits).
 5. **Kiosk Autostart:** Creates `/opt/nixframe/deploy/launch_kiosk.sh` and registers it in `~/.config/labwc/autostart`. On login, it waits for `http://127.0.0.1:8420/api/display/state` to respond and launches Chromium in fullscreen `--kiosk` mode at `/display` (with `--autoplay-policy=no-user-gesture-required` so video audio works automatically).
@@ -87,7 +91,7 @@ sudo reboot
 
 ## Part 3: First-Time Remote Setup
 
-1. After `sudo reboot`, the HDMI display automatically shows the **First-Time Setup** screen with its remote access URLs (e.g. `http://nixframe.local:8420` and its LAN IP).
+1. After `sudo reboot`, the HDMI display automatically shows the **First-Time Setup** screen with its remote access URLs (e.g., `http://<hostname>.local:8420`—such as `http://nixframe.local:8420`—and its LAN IP).
 2. Open that URL in a browser on your phone or laptop.
 3. Sign in with the default admin password: **`nixframe`**.
 4. Open **Settings**:
