@@ -22,6 +22,16 @@ VIDEO_EXTENSIONS = {".mp4", ".m4v", ".webm", ".mov"}
 EXIF_DATE_TAG = next((k for k, v in ExifTags.TAGS.items() if v == "DateTimeOriginal"), None)
 
 
+def _effective_target_size(cfg: dict[str, Any]) -> tuple[int, int]:
+    """Swap target width/height when monitor is mounted in portrait orientation."""
+    cache_cfg = cfg["cache"]
+    w = int(cache_cfg["target_width"])
+    h = int(cache_cfg["target_height"])
+    if str(cfg.get("slideshow", {}).get("orientation", "0")) in ("90", "270"):
+        return h, w
+    return w, h
+
+
 def _extract_taken_at(path: Path) -> str:
     if path.suffix.lower() in (".jpg", ".jpeg"):
         try:
@@ -55,6 +65,7 @@ class DemoSource:
         now = datetime.now(timezone.utc)
         synced_at = now.isoformat()
         cache_cfg = cfg["cache"]
+        target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
 
@@ -77,8 +88,8 @@ class DemoSource:
                 ),
                 raw_bytes,
                 synced_at=synced_at,
-                target_width=cache_cfg["target_width"],
-                target_height=cache_cfg["target_height"],
+                target_width=target_w,
+                target_height=target_h,
                 jpeg_quality=cache_cfg["jpeg_quality"],
             )
             added += 1
@@ -158,6 +169,7 @@ class LocalFolderSource:
         )
         synced_at = datetime.now(timezone.utc).isoformat()
         cache_cfg = cfg["cache"]
+        target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
 
@@ -183,8 +195,8 @@ class LocalFolderSource:
                     meta,
                     path.read_bytes(),
                     synced_at=synced_at,
-                    target_width=cache_cfg["target_width"],
-                    target_height=cache_cfg["target_height"],
+                    target_width=target_w,
+                    target_height=target_h,
                     jpeg_quality=cache_cfg["jpeg_quality"],
                 )
             added += 1
@@ -779,6 +791,7 @@ class NixplaySource:
 
         synced_at = datetime.now(timezone.utc).isoformat()
         cache_cfg = cfg["cache"]
+        target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
 
@@ -808,8 +821,8 @@ class NixplaySource:
                         meta,
                         raw_bytes,
                         synced_at=synced_at,
-                        target_width=cache_cfg["target_width"],
-                        target_height=cache_cfg["target_height"],
+                        target_width=target_w,
+                        target_height=target_h,
                         jpeg_quality=cache_cfg["jpeg_quality"],
                     )
                 added += 1

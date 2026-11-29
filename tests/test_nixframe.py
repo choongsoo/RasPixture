@@ -25,7 +25,7 @@ from nixframe.cache import CachedPhotoInput, PhotoCache
 from nixframe.config import ConfigStore
 from nixframe.power import is_schedule_active
 from nixframe.server import NixFrameApp, auth_middleware
-from nixframe.sync import NixplayClient, NixplaySource
+from nixframe.sync import NixplayClient, NixplaySource, _effective_target_size
 from nixframe.system_info import RingBufferLogHandler, SystemMonitor
 
 
@@ -69,6 +69,14 @@ class ConfigTests(unittest.TestCase):
             store.set_password("new-strong-pw")
             self.assertFalse(store.get(mask_secrets=True)["auth"]["is_default_password"])
             self.assertTrue(verify_password("new-strong-pw", store.get()["auth"]["password_hash"]))
+
+            # Orientation validation and portrait target size swap
+            store.update({"slideshow": {"orientation": "portrait"}})
+            self.assertEqual(store.get()["slideshow"]["orientation"], "90")
+            self.assertEqual(_effective_target_size(store.get()), (1080, 1920))
+            store.update({"slideshow": {"orientation": "bogus"}})
+            self.assertEqual(store.get()["slideshow"]["orientation"], "0")
+            self.assertEqual(_effective_target_size(store.get()), (1920, 1080))
 
 
 class CacheTests(unittest.TestCase):
@@ -361,6 +369,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "date_format": "long",
                     "include_videos": True,
                     "video_volume": 135,
+                    "orientation": "270",
                 }
             },
             cookies={SESSION_COOKIE_NAME: cookie_val},
@@ -376,6 +385,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(put_data["config"]["slideshow"]["clock_style"], "editorial")
         self.assertEqual(put_data["config"]["slideshow"]["clock_position"], "bottom-right")
         self.assertEqual(put_data["config"]["slideshow"]["video_volume"], 100)
+        self.assertEqual(put_data["config"]["slideshow"]["orientation"], "270")
 
         # Change admin password
         pw_res = await self.nf.handle_change_password(

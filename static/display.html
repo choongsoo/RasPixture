@@ -16,10 +16,36 @@
       user-select: none;
     }
 
-    #stage {
-      position: relative;
+    #display-root {
+      position: fixed;
+      top: 50%;
+      left: 50%;
       width: 100vw;
       height: 100vh;
+      transform: translate(-50%, -50%);
+      overflow: hidden;
+      background: #000;
+    }
+    #display-root.orient-90 {
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+    #display-root.orient-180 {
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%) rotate(180deg);
+    }
+    #display-root.orient-270 {
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(270deg);
+    }
+
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
       perspective: 1400px;
       background: #000;
@@ -76,7 +102,7 @@
     }
 
     #clock {
-      position: fixed;
+      position: absolute;
       z-index: 20;
       color: rgba(255, 255, 255, 0.94);
       display: none;
@@ -178,7 +204,7 @@
     }
 
     #caption {
-      position: fixed;
+      position: absolute;
       left: 32px;
       bottom: 24px;
       z-index: 20;
@@ -188,7 +214,7 @@
       padding: 8px 14px;
       border-radius: 10px;
       font-size: 15px;
-      max-width: 65vw;
+      max-width: 65%;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -200,7 +226,7 @@
     }
 
     #empty-msg {
-      position: fixed;
+      position: absolute;
       inset: 0;
       display: flex;
       flex-direction: column;
@@ -215,7 +241,7 @@
 
     /* First-launch setup screen for headless/keyboardless Raspberry Pi */
     #setup-screen {
-      position: fixed;
+      position: absolute;
       inset: 0;
       z-index: 40;
       background: radial-gradient(circle at 20% 20%, #1b2840 0%, #0b0f17 70%);
@@ -308,6 +334,7 @@
   </style>
 </head>
 <body>
+  <div id="display-root" class="orient-0">
   <div id="stage" class="fit-blur-fill">
     <div id="slide-a" class="slide">
       <div class="slide-bg"></div>
@@ -347,6 +374,7 @@
       </div>
     </div>
   </div>
+  </div>
 
   <div id="sleep-overlay"></div>
 
@@ -363,6 +391,7 @@
       "flip",
     ];
 
+    const displayRoot = document.getElementById("display-root");
     const stage = document.getElementById("stage");
     const slides = [document.getElementById("slide-a"), document.getElementById("slide-b")];
     const clockEl = document.getElementById("clock");
@@ -388,6 +417,7 @@
       transition: "crossfade",
       transition_ms: 900,
       fit_mode: "blur-fill",
+      orientation: "0",
       background_color: "#000000",
       show_clock: false,
       show_date: false,
@@ -464,6 +494,7 @@
     function applySlideshowConfig(ss) {
       if (!ss) return;
       slideshow = ss;
+      displayRoot.className = "orient-" + (ss.orientation || "0");
       stage.style.backgroundColor = ss.background_color || "#000000";
       stage.classList.remove("fit-contain", "fit-cover", "fit-blur-fill");
       stage.classList.add("fit-" + (ss.fit_mode || "blur-fill"));

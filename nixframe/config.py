@@ -40,6 +40,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "transition": "crossfade",
         "transition_ms": 900,
         "fit_mode": "blur-fill",  # "blur-fill" | "contain" | "cover"
+        "orientation": "0",  # "0" | "90" | "180" | "270"
         "background_color": "#000000",
         "show_clock": False,
         "show_date": False,
@@ -82,6 +83,7 @@ VALID_TRANSITIONS = {
     "random",
 }
 VALID_FIT_MODES = {"blur-fill", "contain", "cover"}
+VALID_ORIENTATIONS = {"0", "90", "180", "270"}
 VALID_CLOCK_STYLES = {"minimal", "pill", "editorial", "bold"}
 VALID_CLOCK_POSITIONS = {"top-left", "top-right", "bottom-left", "bottom-right", "center"}
 VALID_TIME_FORMATS = {"12h", "24h"}
@@ -138,6 +140,12 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         ss["transition"] = "crossfade"
     if ss["fit_mode"] not in VALID_FIT_MODES:
         ss["fit_mode"] = "blur-fill"
+    raw_orient = str(ss.get("orientation", "0")).lower().strip()
+    if raw_orient == "landscape":
+        raw_orient = "0"
+    elif raw_orient == "portrait":
+        raw_orient = "90"
+    ss["orientation"] = raw_orient if raw_orient in VALID_ORIENTATIONS else "0"
     ss["show_clock"] = bool(ss.get("show_clock", False))
     ss["show_date"] = bool(ss.get("show_date", False))
     if ss.get("clock_style") not in VALID_CLOCK_STYLES:

@@ -838,8 +838,17 @@
             </div>
           </div>
 
-          <div class="section-label">Aspect Ratio &amp; Captions</div>
+          <div class="section-label">Orientation, Aspect Ratio &amp; Captions</div>
           <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="ss-orientation">Monitor Orientation</label>
+              <select id="ss-orientation">
+                <option value="0">Landscape (0&deg;)</option>
+                <option value="90">Portrait — Rotated 90&deg; Clockwise</option>
+                <option value="180">Landscape — Inverted (180&deg;)</option>
+                <option value="270">Portrait — Rotated 270&deg; (Counter-Clockwise)</option>
+              </select>
+            </div>
             <div class="field-row">
               <label class="field-label" for="ss-fit">Mismatched Aspect Ratio Mode</label>
               <select id="ss-fit">
@@ -1231,7 +1240,9 @@
       const maxLabel = maxVal === 0 ? "All" : `Recent ${maxVal}`;
       $("sub-sync").textContent = `Every ${intervalHours}h • ${maxLabel} • ${$("src-sort").value}`;
 
-      const ssSub = `${$("ss-duration").value || 10}s • ${$("ss-transition").value} • ${$("ss-fit").value}`;
+      const orientLabels = { "0": "Landscape", "90": "Portrait 90°", "180": "Inverted 180°", "270": "Portrait 270°" };
+      const orientLbl = orientLabels[$("ss-orientation").value] || "Landscape";
+      const ssSub = `${$("ss-duration").value || 10}s • ${$("ss-transition").value} • ${orientLbl}`;
       $("sub-slideshow").textContent = ssSub;
       $("quick-sub-slideshow").textContent = ssSub;
 
@@ -1296,6 +1307,7 @@
       $("ss-transition").value = cfg.slideshow.transition;
       $("ss-trans-ms").value = cfg.slideshow.transition_ms;
       $("ss-fit").value = cfg.slideshow.fit_mode;
+      $("ss-orientation").value = cfg.slideshow.orientation || "0";
       $("ss-bg").value = cfg.slideshow.background_color || "#000000";
       $("ss-include-videos").checked = cfg.slideshow.include_videos !== false;
       const vidVol = Number(cfg.slideshow.video_volume ?? 50);
@@ -1394,6 +1406,7 @@
           transition: $("ss-transition").value,
           transition_ms: Number($("ss-trans-ms").value),
           fit_mode: $("ss-fit").value,
+          orientation: $("ss-orientation").value,
           background_color: $("ss-bg").value,
           include_videos: $("ss-include-videos").checked,
           video_volume: Number($("ss-video-vol").value),
