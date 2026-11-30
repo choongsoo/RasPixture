@@ -436,6 +436,42 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         log_msgs = [e["message"] for e in self.nf.log_handler.get_entries()]
         self.assertTrue(any("Nixplay connection test failed" in m for m in log_msgs))
 
+        # Now Playing state updates and remote display commands require auth
+        updated_np = self.nf._update_now_playing(
+            {
+                "state": "playing",
+                "item": {
+                    "id": "p1",
+                    "title": "Beach Sunset",
+                    "media_type": "image",
+                    "url": "/photos/abc.jpg",
+                    "index": 3,
+                    "total": 10,
+                },
+            }
+        )
+        self.assertEqual(updated_np["state"], "playing")
+        self.assertEqual(self.nf.current_status()["now_playing"]["item"]["title"], "Beach Sunset")
+
+        unauth_cmd = await auth_middleware(
+            make_mocked_request("POST", "/api/display/command", app=self.app),
+            self.nf.handle_display_command,
+        )
+        self.assertEqual(unauth_cmd.status, 401)
+
+        cmd_res = await auth_middleware(
+            FakeJsonReq({"command": "next"}, cookies={SESSION_COOKIE_NAME: cookie_val}, app=self.app, path="/api/display/command"),  # type: ignore[arg-type]
+            self.nf.handle_display_command,
+        )
+        self.assertEqual(cmd_res.status, 200)
+        self.assertEqual(json.loads(cmd_res.text)["command"], "next")
+
+        bad_cmd = await auth_middleware(
+            FakeJsonReq({"command": "bogus"}, cookies={SESSION_COOKIE_NAME: cookie_val}, app=self.app, path="/api/display/command"),  # type: ignore[arg-type]
+            self.nf.handle_display_command,
+        )
+        self.assertEqual(bad_cmd.status, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

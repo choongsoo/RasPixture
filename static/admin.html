@@ -338,6 +338,62 @@
     .stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; }
     .stat-val { font-size: 1rem; font-weight: 600; margin-top: 4px; }
 
+    /* Now Showing Live Preview Card */
+    .now-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    .now-head {
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--divider);
+    }
+    .now-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #07090d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .now-stage.portrait {
+      aspect-ratio: 9 / 16;
+      max-height: 360px;
+      margin: 0 auto;
+    }
+    .now-stage img,
+    .now-stage video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+    .now-placeholder {
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-align: center;
+      padding: 20px;
+    }
+    .now-foot {
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-top: 1px solid var(--divider);
+    }
+    .now-meta { min-width: 0; flex: 1; }
+    .now-title { font-size: 0.94rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .now-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .now-controls { display: flex; gap: 6px; flex-shrink: 0; }
+
     .pill {
       display: inline-block;
       padding: 2px 8px;
@@ -596,6 +652,29 @@
         <div class="stat">
           <div class="stat-label">Network URL</div>
           <div class="stat-val" style="font-size:0.85rem;word-break:break-all;" id="home-url">--</div>
+        </div>
+      </div>
+
+      <div class="section-label">Now Showing on Display</div>
+      <div class="now-card">
+        <div class="now-head">
+          <span style="font-size:0.86rem;font-weight:600;">Live Frame View</span>
+          <span id="now-badge"><span class="pill pill-warn">WAITING</span></span>
+        </div>
+        <div class="now-stage" id="now-stage">
+          <img id="now-img" alt="Now showing" />
+          <video id="now-video" muted playsinline controls></video>
+          <div class="now-placeholder" id="now-placeholder">Waiting for display (/display) to connect...</div>
+        </div>
+        <div class="now-foot">
+          <div class="now-meta">
+            <div class="now-title" id="now-title">--</div>
+            <div class="now-sub" id="now-sub">No active slide reported</div>
+          </div>
+          <div class="now-controls">
+            <button class="btn" id="btn-prev-slide" type="button" title="Previous">&#9664; Prev</button>
+            <button class="btn" id="btn-next-slide" type="button" title="Next">Next &#9654;</button>
+          </div>
         </div>
       </div>
 
@@ -1369,6 +1448,80 @@
         $("stat-power").innerHTML = `<span class="pill ${pCls}">${status.power.is_on ? "ON" : "OFF"}</span> (${status.power.reason})`;
         $("btn-power-text").textContent = status.power.is_on ? "Screen Off" : "Screen On";
       }
+      if (status.now_playing) {
+        updateNowPlayingUI(status.now_playing);
+      }
+    }
+
+    function updateNowPlayingUI(np) {
+      if (!np) return;
+      const stageEl = $("now-stage");
+      const orient = $("ss-orientation").value || "0";
+      stageEl.classList.toggle("portrait", orient === "90" || orient === "270");
+
+      const imgEl = $("now-img");
+      const vidEl = $("now-video");
+      const phEl = $("now-placeholder");
+      const badgeEl = $("now-badge");
+      const titleEl = $("now-title");
+      const subEl = $("now-sub");
+
+      const state = np.state || "waiting";
+      const item = np.item;
+
+      if (state === "playing" && item && item.url) {
+        badgeEl.innerHTML = `<span class="pill pill-ok">LIVE</span>`;
+        phEl.style.display = "none";
+        if (item.media_type === "video") {
+          imgEl.style.display = "none";
+          imgEl.removeAttribute("src");
+          if (vidEl.getAttribute("src") !== item.url) {
+            vidEl.src = item.url;
+          }
+          vidEl.style.display = "block";
+        } else {
+          vidEl.pause();
+          vidEl.style.display = "none";
+          vidEl.removeAttribute("src");
+          imgEl.src = item.url;
+          imgEl.style.display = "block";
+        }
+        titleEl.textContent = item.title || "Untitled";
+        const kind = item.media_type === "video" ? "Video" : "Photo";
+        const pos = item.total ? `Slide ${item.index} of ${item.total}` : "";
+        const dateStr = item.taken_at ? new Date(item.taken_at).toLocaleDateString() : "";
+        subEl.textContent = [pos, kind, dateStr].filter(Boolean).join(" • ");
+        return;
+      }
+
+      imgEl.style.display = "none";
+      imgEl.removeAttribute("src");
+      vidEl.pause();
+      vidEl.style.display = "none";
+      vidEl.removeAttribute("src");
+      phEl.style.display = "block";
+
+      if (state === "sleep") {
+        badgeEl.innerHTML = `<span class="pill pill-warn">ASLEEP</span>`;
+        phEl.textContent = "Display is asleep (scheduled or manual off)";
+        titleEl.textContent = "Screen Off";
+        subEl.textContent = "Slideshow paused";
+      } else if (state === "setup") {
+        badgeEl.innerHTML = `<span class="pill pill-warn">SETUP</span>`;
+        phEl.textContent = "Display is showing the First-Time Setup URL screen";
+        titleEl.textContent = "First-Time Setup Screen";
+        subEl.textContent = "Tap Save to launch slideshow";
+      } else if (state === "empty") {
+        badgeEl.innerHTML = `<span class="pill pill-err">EMPTY</span>`;
+        phEl.textContent = "No photos or videos cached yet";
+        titleEl.textContent = "No Media";
+        subEl.textContent = "Configure a source and tap Sync Now";
+      } else {
+        badgeEl.innerHTML = `<span class="pill pill-warn">WAITING</span>`;
+        phEl.textContent = "Waiting for display (/display) to connect...";
+        titleEl.textContent = "--";
+        subEl.textContent = "Open /display on the frame";
+      }
     }
 
     async function apiFetch(url, opts) {
@@ -1532,11 +1685,25 @@
         data.albums.map((a) => `<button type="button" class="btn" style="padding:5px 10px;margin:3px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
     });
 
+    async function sendDisplayCommand(command) {
+      await apiFetch("/api/display/command", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ command }),
+      });
+    }
+
+    $("btn-prev-slide").addEventListener("click", () => sendDisplayCommand("prev"));
+    $("btn-next-slide").addEventListener("click", () => sendDisplayCommand("next"));
+
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
+        if (msg.now_playing) {
+          updateNowPlayingUI(msg.now_playing);
+        }
         if (msg.sync || msg.power || msg.type === "display_update") {
           const res = await apiFetch("/api/status");
           updateStatusUI(await res.json());

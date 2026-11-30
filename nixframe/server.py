@@ -99,6 +99,11 @@ class NixFrameApp:
             "last_result": None,
             "last_error": None,
         }
+        self.now_playing: dict[str, Any] = {
+            "state": "waiting",
+            "item": None,
+            "updated_at": None,
+        }
         self._bg_tasks: list[asyncio.Task[Any]] = []
 
     def build_web_app(self) -> web.Application:
@@ -122,6 +127,7 @@ class NixFrameApp:
         app.router.add_get("/api/playlist", self.handle_get_playlist)
         app.router.add_post("/api/sync", self.handle_post_sync)
         app.router.add_post("/api/power", self.handle_post_power)
+        app.router.add_post("/api/display/command", self.handle_display_command)
         app.router.add_post("/api/auth/password", self.handle_change_password)
         app.router.add_post("/api/nixplay/test", self.handle_test_nixplay)
         app.router.add_get("/api/system", self.handle_get_system)
@@ -269,6 +275,7 @@ class NixFrameApp:
             "is_default_password": cfg["auth"]["is_default_password"],
             "sync": self.sync_status,
             "power": self.power.status(cfg["display_power"]),
+            "now_playing": self.now_playing,
             "cached_count": self.cache.count(cfg["source"]["mode"]),
             "playlist_count": len(self.current_playlist()),
             "mdns_url": urls[0],
@@ -459,6 +466,37 @@ class NixFrameApp:
         logger.info("Diagnostic log cleared by admin")
         return web.json_response({"ok": True})
 
+    async def handle_display_command(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        cmd = str(body.get("command", "")).lower().strip()
+        if cmd not in ("next", "prev"):
+            return web.json_response({"ok": False, "error": "Unsupported command"}, status=400)
+        await self.broadcast({"type": "display_command", "command": cmd})
+        return web.json_response({"ok": True, "command": cmd})
+
+    def _update_now_playing(self, payload: dict[str, Any]) -> dict[str, Any]:
+        state = str(payload.get("state", "waiting"))
+        if state not in ("playing", "setup", "sleep", "empty", "waiting"):
+            state = "waiting"
+        raw_item = payload.get("item")
+        clean_item: dict[str, Any] | None = None
+        if isinstance(raw_item, dict) and raw_item.get("url"):
+            clean_item = {
+                "id": str(raw_item.get("id", "")),
+                "title": str(raw_item.get("title", "")),
+                "taken_at": str(raw_item.get("taken_at", "")),
+                "media_type": str(raw_item.get("media_type", "image")),
+                "url": str(raw_item.get("url", "")),
+                "index": int(raw_item.get("index", 0)),
+                "total": int(raw_item.get("total", 0)),
+            }
+        self.now_playing = {
+            "state": state,
+            "item": clean_item,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+        return self.now_playing
+
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
@@ -470,14 +508,24 @@ class NixFrameApp:
                     "type": "init",
                     **self.display_state_payload(),
                     "sync": self.sync_status,
+                    "now_playing": self.now_playing,
                 }
             )
         )
 
         try:
             async for msg in ws:
-                if msg.type == WSMsgType.TEXT and msg.data == "ping":
-                    await ws.send_str("pong")
+                if msg.type == WSMsgType.TEXT:
+                    if msg.data == "ping":
+                        await ws.send_str("pong")
+                        continue
+                    try:
+                        data = json.loads(msg.data)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(data, dict) and data.get("type") == "now_playing":
+                        np = self._update_now_playing(data)
+                        await self.broadcast({"type": "now_playing", "now_playing": np})
         finally:
             self.websockets.discard(ws)
 

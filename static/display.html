@@ -412,6 +412,7 @@
     let isAwake = true;
     const isPreviewMode = new URLSearchParams(location.search).get("preview") === "1";
     let setupCompleted = true;
+    let wsConn = null;
     let slideshow = {
       duration_seconds: 10,
       transition: "crossfade",
@@ -488,6 +489,8 @@
 
       if (setupCompleted && isAwake && playlist.length > 0 && currentIndex === -1) {
         showNextSlide(true);
+      } else {
+        reportNowPlaying();
       }
     }
 
@@ -536,6 +539,7 @@
         clearTimeout(timerId);
         if (activeVideo) activeVideo.pause();
       }
+      reportNowPlaying();
     }
 
     function setPlaylist(items) {
@@ -547,6 +551,10 @@
         showNextSlide(true);
       } else if (currentIndex >= playlist.length) {
         currentIndex = 0;
+        reportNowPlaying();
+      } else if (playlist.length === 0) {
+        currentIndex = -1;
+        reportNowPlaying();
       }
     }
 
@@ -634,11 +642,39 @@
       });
     }
 
-    async function showNextSlide(immediate = false) {
+    function reportNowPlaying() {
+      if (isPreviewMode || !wsConn || wsConn.readyState !== WebSocket.OPEN) return;
+      let state = "empty";
+      let itemPayload = null;
+      if (!isAwake) {
+        state = "sleep";
+      } else if (!setupCompleted) {
+        state = "setup";
+      } else if (playlist.length > 0 && currentIndex >= 0 && playlist[currentIndex]) {
+        state = "playing";
+        const cur = playlist[currentIndex];
+        itemPayload = {
+          id: cur.id,
+          title: cur.title || "",
+          taken_at: cur.taken_at || "",
+          media_type: cur.media_type || "image",
+          url: cur.url,
+          index: currentIndex + 1,
+          total: playlist.length,
+        };
+      }
+      wsConn.send(JSON.stringify({ type: "now_playing", state, item: itemPayload }));
+    }
+
+    async function showNextSlide(immediate = false, step = 1) {
       clearTimeout(timerId);
       if (!setupCompleted || !isAwake || playlist.length === 0) return;
 
-      currentIndex = (currentIndex + 1) % playlist.length;
+      if (currentIndex === -1) {
+        currentIndex = 0;
+      } else {
+        currentIndex = (currentIndex + step + playlist.length) % playlist.length;
+      }
       const item = playlist[currentIndex];
       await preloadMedia(item);
 
@@ -664,6 +700,7 @@
         }
         activeSlot = incomingSlot;
         updateCaption(item);
+        reportNowPlaying();
         if (item.media_type !== "video") scheduleNext();
         return;
       }
@@ -736,6 +773,7 @@
 
       activeSlot = incomingSlot;
       updateCaption(item);
+      reportNowPlaying();
       if (item.media_type !== "video") scheduleNext();
     }
 
@@ -761,17 +799,27 @@
       if (msg.slideshow) applySlideshowConfig(msg.slideshow);
       if (msg.power) applyPower(msg.power);
       if (msg.playlist) setPlaylist(msg.playlist);
+      if (msg.type === "display_command") {
+        if (msg.command === "next") showNextSlide(false, 1);
+        else if (msg.command === "prev") showNextSlide(false, -1);
+      }
     }
 
     function connectWebSocket() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
+      wsConn = ws;
+      ws.onopen = () => reportNowPlaying();
       ws.onmessage = (ev) => applyPayload(JSON.parse(ev.data));
-      ws.onclose = () => setTimeout(connectWebSocket, 3000);
+      ws.onclose = () => {
+        if (wsConn === ws) wsConn = null;
+        setTimeout(connectWebSocket, 3000);
+      };
     }
 
     window.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight" || e.key === " ") showNextSlide(false);
+      if (e.key === "ArrowRight" || e.key === " ") showNextSlide(false, 1);
+      else if (e.key === "ArrowLeft") showNextSlide(false, -1);
     });
 
     connectWebSocket();
