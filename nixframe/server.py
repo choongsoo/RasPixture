@@ -95,6 +95,11 @@ class NixFrameApp:
         self.sync_lock = asyncio.Lock()
         self.sync_status: dict[str, Any] = {
             "state": "idle",
+            "phase": "idle",
+            "current": 0,
+            "total": 0,
+            "percent": 0,
+            "message": "",
             "last_sync_at": None,
             "last_result": None,
             "last_error": None,
@@ -191,16 +196,51 @@ class NixFrameApp:
         async with self.sync_lock:
             cfg = self.config_store.get()
             mode = cfg["source"]["mode"]
-            self.sync_status["state"] = "syncing"
-            self.sync_status["last_error"] = None
+            self.sync_status.update(
+                {
+                    "state": "syncing",
+                    "phase": "starting",
+                    "current": 0,
+                    "total": 0,
+                    "percent": 0,
+                    "message": f"Starting {mode} sync...",
+                    "last_error": None,
+                }
+            )
             await self.broadcast({"type": "sync", "sync": self.sync_status})
 
+            loop = asyncio.get_running_loop()
+
+            def _on_progress(info: dict[str, Any]) -> None:
+                cur = int(info.get("current", 0))
+                tot = int(info.get("total", 0))
+                pct = int(round((cur / tot) * 100)) if tot > 0 else 0
+                self.sync_status.update(
+                    {
+                        "state": "syncing",
+                        "phase": str(info.get("phase", "downloading")),
+                        "current": cur,
+                        "total": tot,
+                        "percent": pct,
+                        "message": str(info.get("message", "")),
+                    }
+                )
+                snapshot = dict(self.sync_status)
+                loop.call_soon_threadsafe(
+                    lambda s=snapshot: asyncio.create_task(self.broadcast({"type": "sync", "sync": s}))
+                )
+
             try:
-                result = await asyncio.to_thread(self._sync_blocking, cfg, mode)
+                result = await asyncio.to_thread(self._sync_blocking, cfg, mode, _on_progress)
                 logger.info("Sync completed (%s): %s", mode, result)
                 self.sync_status.update(
                     {
                         "state": "idle",
+                        "phase": "idle",
+                        "current": 0,
+                        "total": 0,
+                        "percent": 100,
+                        "message": "",
                         "last_sync_at": datetime.now(timezone.utc).isoformat(),
                         "last_result": result,
                         "last_error": None,
@@ -211,6 +251,8 @@ class NixFrameApp:
                 self.sync_status.update(
                     {
                         "state": "error",
+                        "phase": "error",
+                        "message": str(exc),
                         "last_sync_at": datetime.now(timezone.utc).isoformat(),
                         "last_error": str(exc),
                     }
@@ -225,14 +267,16 @@ class NixFrameApp:
             )
             return self.sync_status
 
-    def _sync_blocking(self, cfg: dict[str, Any], mode: str) -> dict[str, Any]:
+    def _sync_blocking(self, cfg: dict[str, Any], mode: str, progress_cb: Any = None) -> dict[str, Any]:
         if mode == "demo":
             return DemoSource().sync(self.cache, cfg)
         if mode == "local":
             return LocalFolderSource(self.base_dir).sync(self.cache, cfg)
         if mode == "nixplay":
             email, password, cookie = self.config_store.get_effective_nixplay_credentials()
-            return NixplaySource(email=email, password=password, session_cookie=cookie).sync(self.cache, cfg)
+            return NixplaySource(email=email, password=password, session_cookie=cookie).sync(
+                self.cache, cfg, progress_cb=progress_cb
+            )
         raise ValueError(f"Unknown source mode: {mode}")
 
     def current_playlist(self) -> list[dict[str, Any]]:
@@ -264,6 +308,7 @@ class NixFrameApp:
             "urls": self.admin_urls(),
             "slideshow": cfg["slideshow"],
             "power": self.power.status(cfg["display_power"]),
+            "sync": self.sync_status,
             "playlist": self.current_playlist(),
         }
 
@@ -365,13 +410,16 @@ class NixFrameApp:
         power_status = self.power.apply(updated["display_power"], force=True)
         masked = self.config_store.get(mask_secrets=True)
 
-        await self.broadcast(
-            {
-                "type": "display_update",
-                **self.display_state_payload(),
-                "power": power_status,
-            }
+        # If switching to a different Nixplay album/account, clear old album cache so display shows sync progress
+        album_switched = (
+            updated["source"]["mode"] == "nixplay"
+            and (
+                prev["source"].get("nixplay_album") != updated["source"].get("nixplay_album")
+                or prev["source"].get("nixplay_email") != updated["source"].get("nixplay_email")
+            )
         )
+        if album_switched:
+            self.cache.replace_source_set("nixplay", set())
 
         source_changed = any(
             prev["source"].get(k) != updated["source"].get(k)
@@ -386,7 +434,27 @@ class NixFrameApp:
             )
         )
         if source_changed:
+            new_album = updated["source"].get("nixplay_album") or updated["source"]["mode"]
+            self.sync_status.update(
+                {
+                    "state": "syncing",
+                    "phase": "starting",
+                    "current": 0,
+                    "total": 0,
+                    "percent": 0,
+                    "message": f"Preparing sync for '{new_album}'...",
+                    "last_error": None,
+                }
+            )
             self.sync_trigger.set()
+
+        await self.broadcast(
+            {
+                "type": "display_update",
+                **self.display_state_payload(),
+                "power": power_status,
+            }
+        )
 
         return web.json_response({"config": masked, "status": self.current_status()})
 

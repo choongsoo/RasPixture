@@ -756,14 +756,28 @@ class NixplaySource:
         self.password = password
         self.session_cookie = session_cookie
 
-    def sync(self, cache: PhotoCache, cfg: dict[str, Any]) -> dict[str, Any]:
+    def sync(
+        self,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        progress_cb: Any = None,
+    ) -> dict[str, Any]:
         target_album = cfg["source"].get("nixplay_album", "").strip()
         if not target_album:
             raise ValueError("No Nixplay album name or ID configured.")
 
+        def _emit(phase: str, current: int, total: int, message: str) -> None:
+            if progress_cb:
+                try:
+                    progress_cb({"phase": phase, "current": current, "total": total, "message": message})
+                except Exception:
+                    pass
+
         delay = float(cfg["source"].get("request_delay_seconds", 1.5))
         client = NixplayClient(request_delay=delay)
+        _emit("connecting", 0, 0, "Signing in to Nixplay...")
         client.login(self.email, self.password, session_credential=self.session_cookie)
+        _emit("listing", 0, 0, f"Loading '{target_album}'...")
         albums = client.list_albums()
         match = next(
             (a for a in albums if a["id"] == target_album or a["name"].lower() == target_album.lower()),
@@ -788,6 +802,7 @@ class NixplaySource:
                 delay,
                 len(remote_photos),
             )
+            _emit("downloading", 0, to_fetch, f"Downloading '{target_album}' (0 of {to_fetch})...")
 
         synced_at = datetime.now(timezone.utc).isoformat()
         cache_cfg = cfg["cache"]
@@ -826,6 +841,7 @@ class NixplaySource:
                         jpeg_quality=cache_cfg["jpeg_quality"],
                     )
                 added += 1
+                _emit("downloading", added, to_fetch, f"Downloading '{target_album}' ({added} of {to_fetch})...")
                 if added % 10 == 0 or added == to_fetch:
                     logger.info("Nixplay sync progress: %d/%d new photos cached", added, to_fetch)
             except Exception as exc:

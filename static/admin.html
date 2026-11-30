@@ -1428,7 +1428,14 @@
       const sync = status.sync || {};
       const state = sync.state || "idle";
       const cls = state === "error" ? "pill-err" : state === "syncing" ? "pill-warn" : "pill-ok";
-      $("stat-sync").innerHTML = `<span class="pill ${cls}">${state.toUpperCase()}</span>`;
+      let syncLabel = state.toUpperCase();
+      if (state === "syncing" && sync.total > 0) {
+        syncLabel = `SYNCING ${sync.current}/${sync.total}`;
+      }
+      $("stat-sync").innerHTML = `<span class="pill ${cls}">${syncLabel}</span>`;
+      if (state === "syncing" && sync.message) {
+        $("hero-summary").textContent = sync.message;
+      }
       $("stat-photos").textContent = `${status.playlist_count ?? 0} / ${status.cached_count ?? 0}`;
       $("stat-last-sync").textContent = sync.last_sync_at
         ? new Date(sync.last_sync_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })

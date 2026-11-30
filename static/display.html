@@ -232,11 +232,73 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      color: #aaa;
+      background: radial-gradient(circle at 25% 25%, #162033 0%, #090c12 75%);
+      color: #e6edf7;
       gap: 10px;
       z-index: 15;
       text-align: center;
-      padding: 24px;
+      padding: 32px;
+    }
+    .empty-card {
+      max-width: 620px;
+      width: 100%;
+      background: rgba(20, 27, 39, 0.88);
+      border: 1px solid #2b384f;
+      border-radius: 18px;
+      padding: 32px 36px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.55);
+    }
+    .empty-title {
+      font-size: clamp(24px, 3.2vw, 36px);
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .empty-sub {
+      font-size: clamp(15px, 1.8vw, 19px);
+      color: #a9b9d1;
+      line-height: 1.45;
+      margin-bottom: 18px;
+      word-break: break-word;
+    }
+    .sync-progress-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      margin: 10px 0 14px;
+    }
+    .sync-progress-track {
+      width: 100%;
+      height: 12px;
+      background: #0d121b;
+      border: 1px solid #2d3b52;
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+    .sync-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #60a5fa);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+    @keyframes syncPulse {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(350%); }
+    }
+    .sync-progress-fill.indeterminate {
+      width: 35% !important;
+      animation: syncPulse 1.5s ease-in-out infinite;
+    }
+    .sync-progress-text {
+      font-size: 0.95rem;
+      color: #8ab4ff;
+      font-weight: 600;
+    }
+    .empty-foot {
+      font-size: 0.9rem;
+      color: #7d8da6;
+      margin-top: 6px;
     }
 
     /* First-launch setup screen for headless/keyboardless Raspberry Pi */
@@ -354,8 +416,17 @@
   </div>
   <div id="caption"></div>
   <div id="empty-msg" style="display:none;">
-    <h2>No photos cached yet</h2>
-    <p id="empty-urls"></p>
+    <div class="empty-card">
+      <div class="empty-title" id="empty-title">No photos cached yet</div>
+      <div class="empty-sub" id="empty-sub"></div>
+      <div class="sync-progress-wrap" id="sync-progress-wrap">
+        <div class="sync-progress-track">
+          <div class="sync-progress-fill" id="sync-progress-fill"></div>
+        </div>
+        <div class="sync-progress-text" id="sync-progress-text">Starting...</div>
+      </div>
+      <div class="empty-foot" id="empty-urls"></div>
+    </div>
   </div>
 
   <div id="setup-screen">
@@ -399,6 +470,11 @@
     const clockDateEl = document.getElementById("clock-date");
     const captionEl = document.getElementById("caption");
     const emptyEl = document.getElementById("empty-msg");
+    const emptyTitleEl = document.getElementById("empty-title");
+    const emptySubEl = document.getElementById("empty-sub");
+    const syncWrapEl = document.getElementById("sync-progress-wrap");
+    const syncFillEl = document.getElementById("sync-progress-fill");
+    const syncTextEl = document.getElementById("sync-progress-text");
     const emptyUrlsEl = document.getElementById("empty-urls");
     const setupEl = document.getElementById("setup-screen");
     const setupUrlsEl = document.getElementById("setup-urls");
@@ -413,6 +489,7 @@
     const isPreviewMode = new URLSearchParams(location.search).get("preview") === "1";
     let setupCompleted = true;
     let wsConn = null;
+    let syncStatus = { state: "idle", current: 0, total: 0, percent: 0, message: "", last_error: null };
     let slideshow = {
       duration_seconds: 10,
       transition: "crossfade",
@@ -542,18 +619,65 @@
       reportNowPlaying();
     }
 
+    function renderEmptyOrSync() {
+      const isEmpty = playlist.length === 0;
+      emptyEl.style.display = isEmpty ? "flex" : "none";
+      if (!isEmpty) return;
+
+      if (syncStatus && syncStatus.state === "syncing") {
+        emptyTitleEl.textContent = "Fetching Your Album";
+        emptySubEl.textContent = syncStatus.message || "Connecting to photo source...";
+        syncWrapEl.style.display = "flex";
+        if (syncStatus.total > 0) {
+          const pct = Math.max(0, Math.min(100, Number(syncStatus.percent || 0)));
+          syncFillEl.classList.remove("indeterminate");
+          syncFillEl.style.width = `${pct}%`;
+          syncTextEl.textContent = `${syncStatus.current} of ${syncStatus.total} items (${pct}%)`;
+        } else {
+          syncFillEl.classList.add("indeterminate");
+          syncFillEl.style.width = "35%";
+          syncTextEl.textContent = "Preparing download list...";
+        }
+      } else if (syncStatus && syncStatus.state === "error") {
+        emptyTitleEl.textContent = "Sync Needs Attention";
+        emptySubEl.textContent = syncStatus.last_error || "Check source credentials and settings.";
+        syncWrapEl.style.display = "none";
+      } else {
+        emptyTitleEl.textContent = "No photos cached yet";
+        emptySubEl.textContent = "Configure a photo source or tap Sync Now to begin.";
+        syncWrapEl.style.display = "none";
+      }
+    }
+
+    function applySyncStatus(sync) {
+      if (!sync) return;
+      syncStatus = sync;
+      renderEmptyOrSync();
+    }
+
     function setPlaylist(items) {
       playlist = Array.isArray(items) ? items : [];
-      emptyEl.style.display = playlist.length === 0 ? "flex" : "none";
       captionEl.style.display = slideshow.show_caption && playlist.length > 0 ? "block" : "none";
 
-      if (setupCompleted && playlist.length > 0 && currentIndex === -1) {
+      if (playlist.length === 0) {
+        clearTimeout(timerId);
+        currentIndex = -1;
+        slides.forEach((el) => {
+          stopSlideVideo(el);
+          el.style.opacity = 0;
+          el.querySelector(".slide-img").removeAttribute("src");
+          el.querySelector(".slide-bg").style.backgroundImage = "none";
+        });
+        renderEmptyOrSync();
+        reportNowPlaying();
+        return;
+      }
+
+      renderEmptyOrSync();
+      if (setupCompleted && currentIndex === -1) {
         showNextSlide(true);
       } else if (currentIndex >= playlist.length) {
         currentIndex = 0;
-        reportNowPlaying();
-      } else if (playlist.length === 0) {
-        currentIndex = -1;
         reportNowPlaying();
       }
     }
@@ -796,6 +920,7 @@
 
     function applyPayload(msg) {
       applySetupState(msg);
+      if (msg.sync) applySyncStatus(msg.sync);
       if (msg.slideshow) applySlideshowConfig(msg.slideshow);
       if (msg.power) applyPower(msg.power);
       if (msg.playlist) setPlaylist(msg.playlist);

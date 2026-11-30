@@ -472,6 +472,88 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(bad_cmd.status, 400)
 
+    async def test_sync_progress_cb_and_album_switch(self):
+        from unittest.mock import AsyncMock, patch
+
+        events: list[dict] = []
+        jpg_bytes = _make_jpeg(640, 360, (100, 120, 140))
+
+        # Configure nixplay mode with initial album first, without running real network sync
+        login_res = await self.nf.handle_login_submit(
+            FakeJsonReq({"password": DEFAULT_ADMIN_PASSWORD}, app=self.app, path="/login")  # type: ignore[arg-type]
+        )
+        cookie_val = login_res.cookies[SESSION_COOKIE_NAME].value
+
+        with patch.object(self.nf, "run_sync_once", new=AsyncMock(return_value=None)):
+            req1 = FakeJsonReq(
+                {
+                    "source": {
+                        "mode": "nixplay",
+                        "nixplay_email": "a@b.com",
+                        "nixplay_password": "secret-pw",
+                        "nixplay_album": "Summer",
+                    }
+                },
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/config",
+            )
+            res1 = await auth_middleware(req1, self.nf.handle_put_config)  # type: ignore[arg-type]
+            self.assertEqual(res1.status, 200)
+
+            with patch("nixframe.sync.NixplayClient") as MockClient:
+                inst = MockClient.return_value
+                inst.list_albums.return_value = [{"id": "alb-1", "name": "Summer"}]
+                inst.list_album_photos.return_value = [
+                    {
+                        "id": "p1",
+                        "url": "https://cdn.example/p1.jpg",
+                        "filename": "p1.jpg",
+                        "title": "Summer 1",
+                        "taken_at": "2026-06-01T12:00:00Z",
+                        "sort_index": 0,
+                        "media_type": "image",
+                    },
+                ]
+                inst.download_photo.return_value = jpg_bytes
+
+                src = NixplaySource("a@b.com", "secret-pw")
+                res = src.sync(
+                    self.nf.cache,
+                    {
+                        "source": {"nixplay_album": "Summer", "max_photos": 100, "request_delay_seconds": 0.0},
+                        "cache": {"target_width": 640, "target_height": 360, "jpeg_quality": 85},
+                    },
+                    progress_cb=events.append,
+                )
+
+            self.assertEqual(res["total"], 1)
+            self.assertEqual(res["added"], 1)
+            phases = [e.get("phase") for e in events]
+            self.assertIn("connecting", phases)
+            self.assertIn("listing", phases)
+            self.assertIn("downloading", phases)
+            dl_events = [e for e in events if e.get("phase") == "downloading"]
+            self.assertEqual(dl_events[-1]["current"], 1)
+            self.assertEqual(dl_events[-1]["total"], 1)
+            self.assertEqual(len(self.nf.cache.get_playlist("nixplay")), 1)
+
+            # Switch album: old nixplay cache is cleared immediately and display state reports syncing
+            req2 = FakeJsonReq(
+                {"source": {"nixplay_album": "Winter"}},
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/config",
+            )
+            res2 = await auth_middleware(req2, self.nf.handle_put_config)  # type: ignore[arg-type]
+            self.assertEqual(res2.status, 200)
+
+        self.assertEqual(self.nf.cache.get_playlist("nixplay"), [])
+        disp_payload = self.nf.display_state_payload()
+        self.assertEqual(disp_payload["playlist"], [])
+        self.assertEqual(disp_payload["sync"]["state"], "syncing")
+        self.assertIn("Winter", disp_payload["sync"]["message"])
+
 
 if __name__ == "__main__":
     unittest.main()
