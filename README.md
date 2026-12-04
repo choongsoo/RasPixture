@@ -79,11 +79,11 @@ sudo reboot
 *(By default, `setup_pi.sh` keeps the hostname you chose when installing Raspberry Pi OS. If you ever want to change it during setup, pass `sudo HOSTNAME_LOCAL=myframe bash deploy/setup_pi.sh`, or change it later with `sudo hostnamectl set-hostname <new-name>` / `server.hostname` in `data/config.json`.)*
 
 ### What `deploy/setup_pi.sh` Configures for Auto-Boot
-1. **System packages:** Installs `python3-venv`, `avahi-daemon` (mDNS for `<hostname>.local`), `wlr-randr` (Wayland HDMI power control), `chromium`, and `curl`.
+1. **System packages:** Installs `python3-venv`, `avahi-daemon` (mDNS for `<hostname>.local`), `wlr-randr` (Wayland HDMI power control), `chromium`, `curl`, and `wtype` (Wayland cursor hiding).
 2. **Hostname & mDNS:** Enables `avahi-daemon` so the Web UI is reachable at `http://<hostname>.local:8420` (for example, `http://nixframe.local:8420`), keeping the hostname configured during OS installation unless overridden.
 3. **Desktop Autologin:** Runs `raspi-config nonint do_boot_behaviour B4` so the Pi boots straight into the Wayland desktop with no keyboard or mouse needed.
 4. **Python Environment & `systemd` Service:** Copies NixFrame to `/opt/nixframe`, creates `/opt/nixframe/.venv`, installs `requirements.txt`, and enables [nixframe.service](file:///Users/clee/Downloads/nixplay/deploy/nixframe.service) to start `main.py` automatically on every boot (and restart if it ever exits).
-5. **Kiosk Autostart:** Creates `/opt/nixframe/deploy/launch_kiosk.sh` and registers it in `~/.config/labwc/autostart`. On login, it waits for `http://127.0.0.1:8420/api/display/state` to respond and launches Chromium in fullscreen `--kiosk` mode at `/display` (with `--autoplay-policy=no-user-gesture-required` so video audio works automatically).
+5. **Kiosk Autostart & Cursor Hiding:** Creates `/opt/nixframe/deploy/launch_kiosk.sh` and registers it in `~/.config/labwc/autostart` along with a `HideCursor` + `WarpCursor` binding in `~/.config/labwc/rc.xml`. On login, it waits for `http://127.0.0.1:8420/api/display/state` to respond, triggers `wtype` to hide/park the cursor, and launches Chromium in fullscreen `--kiosk` mode at `/display` with `--password-store=basic` (so autologin never pops up a keyring authentication prompt) and `--autoplay-policy=no-user-gesture-required` (so video audio works automatically).
 
 > **Optional display power tools:** If your monitor supports hardware DDC/CI sleep or your TV uses HDMI-CEC instead of Wayland `wlr-randr`, install `sudo apt-get install -y ddcutil` (and add your user to the `i2c` group) or `sudo apt-get install -y cec-utils`, then select that backend in **Settings › Screen Schedule & Power**.
 

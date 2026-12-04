@@ -13,7 +13,7 @@ PORT="8420"
 
 echo "==> Installing system dependencies..."
 apt-get update
-apt-get install -y python3-venv python3-pip avahi-daemon wlr-randr chromium curl
+apt-get install -y python3-venv python3-pip avahi-daemon wlr-randr chromium curl wtype
 
 echo "==> Enabling mDNS for ${HOSTNAME_LOCAL}.local..."
 if [ "${HOSTNAME_LOCAL}" != "${CURRENT_HOSTNAME}" ]; then
@@ -52,11 +52,31 @@ for _ in \$(seq 1 30); do
   sleep 1
 done
 
+# Clear unclean-shutdown flags so power loss never triggers a "Restore pages?" popup
+PREFS_FILE="\$HOME/.config/chromium/Default/Preferences"
+if [ -f "\$PREFS_FILE" ]; then
+  sed -i 's/"exited_cleanly":false/"exited_cleanly":true/g' "\$PREFS_FILE" 2>/dev/null || true
+  sed -i 's/"exit_type":"Crashed"/"exit_type":"Normal"/g' "\$PREFS_FILE" 2>/dev/null || true
+fi
+
+# Trigger labwc HideCursor + WarpCursor after desktop and Chromium window settle
+if command -v wtype >/dev/null 2>&1; then
+  (
+    sleep 2
+    wtype -M alt -M logo h -m alt -m logo >/dev/null 2>&1 || true
+    sleep 5
+    wtype -M alt -M logo h -m alt -m logo >/dev/null 2>&1 || true
+  ) &
+fi
+
 exec chromium \\
   --kiosk \\
+  --password-store=basic \\
   --noerrdialogs \\
   --disable-infobars \\
+  --disable-session-crashed-bubble \\
   --no-first-run \\
+  --no-default-browser-check \\
   --check-for-update-interval=31536000 \\
   --overscroll-history-navigation=0 \\
   --autoplay-policy=no-user-gesture-required \\
@@ -65,10 +85,47 @@ EOF
 chmod +x "${INSTALL_DIR}/deploy/launch_kiosk.sh"
 chown "${TARGET_USER}:${TARGET_USER}" "${INSTALL_DIR}/deploy/launch_kiosk.sh"
 
-echo "==> Configuring Wayland (labwc) autostart..."
+echo "==> Configuring Wayland (labwc) autostart & cursor hiding..."
 USER_HOME=$(eval echo "~${TARGET_USER}")
 LABWC_DIR="${USER_HOME}/.config/labwc"
 mkdir -p "${LABWC_DIR}"
+python3 - "${LABWC_DIR}/rc.xml" <<'PYEOF'
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+rc_path = Path(sys.argv[1])
+if rc_path.exists():
+    try:
+        tree = ET.parse(rc_path)
+        root = tree.getroot()
+    except ET.ParseError:
+        root = ET.Element("labwc_config")
+        tree = ET.ElementTree(root)
+else:
+    root = ET.Element("labwc_config")
+    tree = ET.ElementTree(root)
+
+keyboard = root.find("keyboard")
+if keyboard is None:
+    keyboard = ET.SubElement(root, "keyboard")
+
+existing = None
+for kb in keyboard.findall("keybind"):
+    if kb.get("key") == "A-W-h":
+        existing = kb
+        break
+
+if existing is None:
+    kb = ET.SubElement(keyboard, "keybind", {"key": "A-W-h"})
+    ET.SubElement(kb, "action", {"name": "HideCursor"})
+    ET.SubElement(kb, "action", {"name": "WarpCursor", "x": "-1", "y": "-1"})
+    try:
+        ET.indent(tree, space="  ")
+    except AttributeError:
+        pass
+    tree.write(rc_path, encoding="utf-8", xml_declaration=True)
+PYEOF
 cat > "${LABWC_DIR}/autostart" <<EOF
 ${INSTALL_DIR}/deploy/launch_kiosk.sh &
 EOF
