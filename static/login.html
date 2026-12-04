@@ -9,13 +9,14 @@
     body {
       margin: 0;
       min-height: 100vh;
+      overflow-y: auto;
       display: flex;
       align-items: center;
       justify-content: center;
       background: #0f131a;
       color: #e8edf5;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      padding: 20px;
+      padding: 16px;
     }
     .card {
       width: 100%;
@@ -197,16 +198,40 @@
       });
     }
 
-    document.getElementById("btn-login-osk").addEventListener("click", () => oskEl.classList.toggle("visible"));
+    let hardwareTouchDetected = false;
+
+    function openLoginOsk() {
+      oskEl.classList.add("visible");
+      requestAnimationFrame(() => pwInput.scrollIntoView({ behavior: "smooth", block: "center" }));
+    }
+
+    document.getElementById("btn-login-osk").addEventListener("click", () => {
+      if (oskEl.classList.contains("visible")) oskEl.classList.remove("visible");
+      else openLoginOsk();
+    });
     document.getElementById("btn-pw-clear").addEventListener("click", () => { pwInput.value = ""; });
     function maybeOpenLoginOsk() {
-      if ((navigator.maxTouchPoints || 0) > 0 || new URLSearchParams(location.search).get("touch") === "1") {
-        oskEl.classList.add("visible");
+      const urlTouch = new URLSearchParams(location.search).get("touch") === "1";
+      const localTouch =
+        (location.hostname === "127.0.0.1" || location.hostname === "localhost") &&
+        (navigator.maxTouchPoints || 0) > 0;
+      if (hardwareTouchDetected || localTouch || urlTouch) {
+        openLoginOsk();
       }
     }
     pwInput.addEventListener("focus", maybeOpenLoginOsk);
     pwInput.addEventListener("click", maybeOpenLoginOsk);
     renderLoginOsk();
+
+    fetch("/api/display/state")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((st) => {
+        if (st && st.touch && st.touch.detected) {
+          hardwareTouchDetected = true;
+          if (document.activeElement === pwInput) openLoginOsk();
+        }
+      })
+      .catch(() => {});
 
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();

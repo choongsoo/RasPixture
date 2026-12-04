@@ -143,9 +143,14 @@
 
     .scroll-area {
       flex: 1;
+      min-height: 0;
+      position: relative;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       padding: 14px 16px 28px;
+    }
+    #touch-root.osk-open .scroll-area {
+      padding-bottom: 180px;
     }
     .pane { max-width: 900px; margin: 0 auto; display: none; }
     .pane.active { display: block; }
@@ -807,6 +812,12 @@
       $("src-nixplay-card").classList.toggle("hidden", stateValues.mode !== "nixplay");
     }
 
+    function setTouchOrientation(orient) {
+      const root = $("touch-root");
+      root.classList.remove("orient-0", "orient-90", "orient-180", "orient-270");
+      root.classList.add("orient-" + (orient || "0"));
+    }
+
     function applyConfigToUI(cfg) {
       currentCfg = cfg;
       stateValues.mode = cfg.source.mode;
@@ -827,7 +838,7 @@
       syncChipSelection("clock-pos-chips", stateValues.clockPos);
       updateSourceCards();
 
-      $("touch-root").className = "orient-" + stateValues.orientation;
+      setTouchOrientation(stateValues.orientation);
       $("t-local-dir").value = cfg.source.local_dir || "";
       $("t-np-email").value = cfg.source.nixplay_email || "";
       $("t-np-password").value = cfg.source.nixplay_password || "";
@@ -1008,16 +1019,33 @@
       $("osk-target-label").textContent = preview ? `${labelText}: ${preview}` : labelText;
     }
 
+    function scrollInputAboveOSK(inp) {
+      const scroller = document.querySelector(".scroll-area");
+      if (!scroller || !inp) return;
+      let y = 0;
+      let cur = inp;
+      while (cur && cur !== scroller) {
+        y += cur.offsetTop || 0;
+        cur = cur.offsetParent;
+      }
+      const viewH = scroller.clientHeight || 300;
+      const targetTop = Math.max(0, y - Math.max(20, (viewH - inp.offsetHeight) * 0.32));
+      scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+    }
+
     function openOSKForInput(inp) {
       if (!inp) return;
       activeInput = inp;
       updateOSKHeader();
+      $("touch-root").classList.add("osk-open");
       $("osk-drawer").classList.add("visible");
-      setTimeout(() => inp.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollInputAboveOSK(inp)));
+      setTimeout(() => scrollInputAboveOSK(inp), 120);
     }
 
     function closeOSK() {
       if (activeInput) activeInput.blur();
+      $("touch-root").classList.remove("osk-open");
       $("osk-drawer").classList.remove("visible");
     }
 
@@ -1071,7 +1099,11 @@
         closeOSK();
       } else {
         updateOSKHeader();
+        $("touch-root").classList.add("osk-open");
         $("osk-drawer").classList.add("visible");
+        if (activeInput) {
+          requestAnimationFrame(() => scrollInputAboveOSK(activeInput));
+        }
       }
     });
     $("osk-clear").addEventListener("click", () => {
@@ -1087,7 +1119,7 @@
     bindChipGroup("src-max-chips", "maxPhotos");
     bindChipGroup("src-sort-chips", "sortOrder");
     bindChipGroup("orient-chips", "orientation", (o) => {
-      $("touch-root").className = "orient-" + o;
+      setTouchOrientation(o);
     });
     bindChipGroup("fit-chips", "fitMode");
     bindChipGroup("clock-pos-chips", "clockPos");
