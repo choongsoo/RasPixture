@@ -585,6 +585,58 @@
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
     .hidden { display: none !important; }
+
+    /* Touch-only on-screen keyboard overlay for Web UI when used directly on a touch display */
+    body.osk-open { padding-bottom: 320px; }
+    #admin-osk-drawer {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 60;
+      background: #10151e;
+      border-top: 1px solid #324159;
+      padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      display: none;
+      box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.55);
+    }
+    #admin-osk-drawer.visible { display: block; }
+    .admin-osk-inner {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .admin-osk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .admin-osk-row {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 5px;
+      justify-content: center;
+    }
+    .admin-osk-row:last-child { margin-bottom: 0; }
+    .admin-osk-key {
+      flex: 1;
+      max-width: 66px;
+      min-height: 40px;
+      border-radius: 9px;
+      border: 1px solid #2f3b50;
+      background: #1b2331;
+      color: #eef3fb;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .admin-osk-key:active { background: var(--accent); }
+    .admin-osk-key.wide { flex: 1.7; max-width: 112px; background: #222c3d; }
+    .admin-osk-key.space { flex: 3.4; max-width: 260px; }
   </style>
 </head>
 <body>
@@ -1224,6 +1276,19 @@
     </div>
   </nav>
 
+  <div id="admin-osk-drawer">
+    <div class="admin-osk-inner">
+      <div class="admin-osk-head">
+        <span id="admin-osk-label">Typing...</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn" style="padding:5px 10px;min-height:32px;font-size:0.8rem;" id="admin-osk-clear" type="button">Clear</button>
+          <button class="btn btn-primary" style="padding:5px 12px;min-height:32px;font-size:0.8rem;" id="admin-osk-done" type="button">Done</button>
+        </div>
+      </div>
+      <div id="admin-osk-keys"></div>
+    </div>
+  </div>
+
   <div id="toast">Saved</div>
 
   <script>
@@ -1246,6 +1311,7 @@
 
     /* Navigation: Bottom Tabs & Drill-In Settings */
     function switchTab(tab) {
+      if (typeof closeAdminOSK === "function") closeAdminOSK();
       activeTab = tab;
       $("tab-home").classList.toggle("hidden", tab !== "home");
       $("tab-settings").classList.toggle("hidden", tab !== "settings");
@@ -1273,6 +1339,7 @@
     }
 
     function openSettingsMenu() {
+      if (typeof closeAdminOSK === "function") closeAdminOSK();
       activeDetail = null;
       $("settings-menu").classList.remove("hidden");
       $("settings-form").classList.add("hidden");
@@ -1282,6 +1349,7 @@
     }
 
     function openSettingDetail(sectionKey, title) {
+      if (typeof closeAdminOSK === "function") closeAdminOSK();
       activeDetail = sectionKey;
       $("settings-menu").classList.add("hidden");
       $("settings-form").classList.remove("hidden");
@@ -1418,6 +1486,9 @@
 
     function updateStatusUI(status) {
       if (!status) return;
+      if (status.touch && typeof status.touch.detected === "boolean") {
+        hardwareTouchDetected = status.touch.detected;
+      }
       if (Array.isArray(status.urls) && status.urls.length > 0) {
         $("mdns-url").textContent = status.urls.join("  •  ");
         $("home-url").textContent = status.urls[0];
@@ -1892,6 +1963,159 @@
     ["pointerdown", "keydown", "touchstart", "click", "input", "scroll"].forEach((evt) => {
       document.addEventListener(evt, resetAdminInactivity, { passive: true });
     });
+
+    let hardwareTouchDetected = false;
+    let adminActiveInput = null;
+    let adminOskMode = "alpha";
+    let adminOskShift = false;
+
+    const ADMIN_ALPHA_ROWS = [
+      ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+      ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+      ["SHIFT", "z", "x", "c", "v", "b", "n", "m", "BKSP"],
+      ["123", "@", ".", ".com", "SPACE", "-", "_", "HIDE"],
+    ];
+    const ADMIN_SYM1_ROWS = [
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["#+=", "-", "_", "+", "=", "/", ":", ";", "BKSP"],
+      ["ABC", ".", ",", "'", "\"", "SPACE", "?", "HIDE"],
+    ];
+    const ADMIN_SYM2_ROWS = [
+      ["[", "]", "{", "}", "<", ">", "|", "\\", "~", "`"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["123", "/", ":", ";", "-", "_", "=", "'", "BKSP"],
+      ["ABC", ".", ",", "@gmail.com", "SPACE", "HIDE"],
+    ];
+
+    function shouldAutoOpenAdminOSK() {
+      if (new URLSearchParams(location.search).get("touch") === "1") return true;
+      const isLocalHost = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+      return isLocalHost && (hardwareTouchDetected || (navigator.maxTouchPoints || 0) > 0);
+    }
+
+    function isAdminOskEligible(el) {
+      if (!el || el.tagName !== "INPUT") return false;
+      return ["text", "password", "email", "search", "url"].includes(el.type);
+    }
+
+    function updateAdminOSKHeader() {
+      if (!adminActiveInput) {
+        $("admin-osk-label").textContent = "Typing...";
+        return;
+      }
+      const lbl = document.querySelector(`label[for="${adminActiveInput.id}"]`);
+      const labelText = lbl ? lbl.textContent : "Typing";
+      const val = adminActiveInput.value || "";
+      const preview = adminActiveInput.type === "password" ? "•".repeat(val.length) : val;
+      $("admin-osk-label").textContent = preview ? `${labelText}: ${preview}` : labelText;
+    }
+
+    function scrollAdminInputAboveOSK(inp) {
+      const osk = $("admin-osk-drawer");
+      if (!inp || !osk || !osk.classList.contains("visible")) return;
+      const rect = inp.getBoundingClientRect();
+      const oskTop = osk.getBoundingClientRect().top || (window.innerHeight - 250);
+      const topBarBottom = 68;
+      if (rect.top < topBarBottom || rect.bottom > oskTop - 16) {
+        const safeMid = topBarBottom + Math.max(20, (oskTop - topBarBottom - rect.height) * 0.4);
+        window.scrollBy({ top: rect.top - safeMid, behavior: "smooth" });
+      }
+    }
+
+    function openAdminOSKForInput(inp) {
+      if (!inp) return;
+      adminActiveInput = inp;
+      updateAdminOSKHeader();
+      document.body.classList.add("osk-open");
+      $("admin-osk-drawer").classList.add("visible");
+      requestAnimationFrame(() => requestAnimationFrame(() => scrollAdminInputAboveOSK(inp)));
+      setTimeout(() => scrollAdminInputAboveOSK(inp), 120);
+    }
+
+    function closeAdminOSK() {
+      if (adminActiveInput) adminActiveInput.blur();
+      document.body.classList.remove("osk-open");
+      $("admin-osk-drawer").classList.remove("visible");
+    }
+
+    function renderAdminOSK() {
+      const rows = adminOskMode === "sym1" ? ADMIN_SYM1_ROWS : adminOskMode === "sym2" ? ADMIN_SYM2_ROWS : ADMIN_ALPHA_ROWS;
+      const root = $("admin-osk-keys");
+      root.innerHTML = "";
+      rows.forEach((row) => {
+        const div = document.createElement("div");
+        div.className = "admin-osk-row";
+        row.forEach((key) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "admin-osk-key";
+          if (key === "SPACE") {
+            btn.classList.add("space");
+            btn.textContent = "Space";
+          } else if (["SHIFT", "BKSP", "123", "ABC", "#+=", "HIDE", ".com", "@gmail.com"].includes(key)) {
+            btn.classList.add("wide");
+            btn.textContent =
+              key === "SHIFT" ? (adminOskShift ? "⇧ ON" : "⇧")
+              : key === "BKSP" ? "⌫"
+              : key === "HIDE" ? "Hide"
+              : key;
+          } else {
+            btn.textContent = adminOskShift && adminOskMode === "alpha" ? key.toUpperCase() : key;
+          }
+          btn.addEventListener("mousedown", (e) => e.preventDefault());
+          btn.addEventListener("click", () => handleAdminOSKKey(key));
+          div.appendChild(btn);
+        });
+        root.appendChild(div);
+      });
+    }
+
+    function handleAdminOSKKey(key) {
+      if (key === "HIDE") { closeAdminOSK(); return; }
+      if (key === "123") { adminOskMode = "sym1"; renderAdminOSK(); return; }
+      if (key === "#+=") { adminOskMode = "sym2"; renderAdminOSK(); return; }
+      if (key === "ABC") { adminOskMode = "alpha"; renderAdminOSK(); return; }
+      if (key === "SHIFT") { adminOskShift = !adminOskShift; renderAdminOSK(); return; }
+      if (!adminActiveInput) return;
+
+      const cur = adminActiveInput.value || "";
+      const start = typeof adminActiveInput.selectionStart === "number" ? adminActiveInput.selectionStart : cur.length;
+      const end = typeof adminActiveInput.selectionEnd === "number" ? adminActiveInput.selectionEnd : cur.length;
+      if (key === "BKSP") {
+        if (start !== end) {
+          adminActiveInput.value = cur.slice(0, start) + cur.slice(end);
+          adminActiveInput.setSelectionRange?.(start, start);
+        } else if (start > 0) {
+          adminActiveInput.value = cur.slice(0, start - 1) + cur.slice(end);
+          adminActiveInput.setSelectionRange?.(start - 1, start - 1);
+        }
+      } else {
+        const ch = key === "SPACE" ? " " : (adminOskShift && adminOskMode === "alpha" ? key.toUpperCase() : key);
+        adminActiveInput.value = cur.slice(0, start) + ch + cur.slice(end);
+        const nextPos = start + ch.length;
+        adminActiveInput.setSelectionRange?.(nextPos, nextPos);
+        if (adminOskShift) { adminOskShift = false; renderAdminOSK(); }
+      }
+      adminActiveInput.dispatchEvent(new Event("input", { bubbles: true }));
+      adminActiveInput.dispatchEvent(new Event("change", { bubbles: true }));
+      updateAdminOSKHeader();
+    }
+
+    document.addEventListener("focusin", (e) => {
+      if (isAdminOskEligible(e.target) && shouldAutoOpenAdminOSK()) openAdminOSKForInput(e.target);
+    });
+    document.addEventListener("click", (e) => {
+      if (isAdminOskEligible(e.target) && shouldAutoOpenAdminOSK()) openAdminOSKForInput(e.target);
+    });
+    $("admin-osk-clear").addEventListener("click", () => {
+      if (!adminActiveInput) return;
+      adminActiveInput.value = "";
+      adminActiveInput.dispatchEvent(new Event("input", { bubbles: true }));
+      updateAdminOSKHeader();
+    });
+    $("admin-osk-done").addEventListener("click", closeAdminOSK);
+    renderAdminOSK();
 
     resetAdminInactivity();
     loadInitial();

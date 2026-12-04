@@ -246,10 +246,8 @@
     document.getElementById("btn-pw-clear").addEventListener("click", () => { pwInput.value = ""; });
     function maybeOpenLoginOsk() {
       const urlTouch = new URLSearchParams(location.search).get("touch") === "1";
-      const localTouch =
-        (location.hostname === "127.0.0.1" || location.hostname === "localhost") &&
-        (navigator.maxTouchPoints || 0) > 0;
-      if (hardwareTouchDetected || localTouch || urlTouch) {
+      const isLocalHost = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+      if (urlTouch || (isLocalHost && (hardwareTouchDetected || (navigator.maxTouchPoints || 0) > 0))) {
         openLoginOsk();
       }
     }
@@ -262,7 +260,7 @@
       .then((st) => {
         if (st && st.touch && st.touch.detected) {
           hardwareTouchDetected = true;
-          if (document.activeElement === pwInput) openLoginOsk();
+          if (document.activeElement === pwInput) maybeOpenLoginOsk();
         }
       })
       .catch(() => {});

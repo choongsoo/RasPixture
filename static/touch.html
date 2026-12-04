@@ -727,9 +727,16 @@
     const $ = (id) => document.getElementById(id);
     let currentCfg = null;
     let currentPower = { is_on: true };
+    let hardwareTouchDetected = false;
     let activeInput = null;
     let oskMode = "alpha";
     let oskShift = false;
+
+    function shouldAutoOpenOSK() {
+      if (keepTouchParam) return true;
+      const isLocalHost = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+      return isLocalHost && (hardwareTouchDetected || (navigator.maxTouchPoints || 0) > 0);
+    }
 
     const stateValues = {
       mode: "demo",
@@ -876,6 +883,7 @@
       }
 
       const touch = st.touch || {};
+      hardwareTouchDetected = Boolean(touch.detected);
       const pill = $("ov-touch-pill");
       if (touch.detected) {
         pill.textContent = touch.devices && touch.devices[0] ? `Touch: ${touch.devices[0]}` : "Touch Hardware";
@@ -1091,10 +1099,10 @@
     }
 
     document.addEventListener("focusin", (e) => {
-      if (isOskEligible(e.target)) openOSKForInput(e.target);
+      if (isOskEligible(e.target) && shouldAutoOpenOSK()) openOSKForInput(e.target);
     });
     document.addEventListener("click", (e) => {
-      if (isOskEligible(e.target)) openOSKForInput(e.target);
+      if (isOskEligible(e.target) && shouldAutoOpenOSK()) openOSKForInput(e.target);
     });
 
     $("btn-toggle-osk").addEventListener("click", () => {
