@@ -126,7 +126,6 @@
       <div class="osk-top">
         <span>Touch Keyboard</span>
         <div style="display:flex;gap:6px;">
-          <button type="button" id="btn-pw-peek" class="osk-key" style="padding:4px 10px;min-height:30px;flex:none;">Show</button>
           <button type="button" id="btn-pw-clear" class="osk-key" style="padding:4px 10px;min-height:30px;flex:none;">Clear</button>
         </div>
       </div>
@@ -200,10 +199,6 @@
 
     document.getElementById("btn-login-osk").addEventListener("click", () => oskEl.classList.toggle("visible"));
     document.getElementById("btn-pw-clear").addEventListener("click", () => { pwInput.value = ""; });
-    document.getElementById("btn-pw-peek").addEventListener("click", (e) => {
-      pwInput.type = pwInput.type === "password" ? "text" : "password";
-      e.target.textContent = pwInput.type === "text" ? "Hide" : "Show";
-    });
     function maybeOpenLoginOsk() {
       if ((navigator.maxTouchPoints || 0) > 0 || new URLSearchParams(location.search).get("touch") === "1") {
         oskEl.classList.add("visible");

@@ -687,7 +687,6 @@
       <div class="osk-head">
         <span id="osk-target-label">Tap any text or password box to type</span>
         <div style="display:flex;gap:8px;align-items:center;">
-          <button class="tbtn hidden" style="min-height:34px;padding:4px 10px;font-size:0.82rem;" id="osk-peek" type="button">Show</button>
           <button class="tbtn" style="min-height:34px;padding:4px 10px;font-size:0.82rem;" id="osk-clear" type="button">Clear</button>
           <button class="tbtn tbtn-primary" style="min-height:34px;padding:4px 12px;font-size:0.82rem;" id="osk-done" type="button">Done</button>
         </div>
@@ -1000,26 +999,17 @@
     function updateOSKHeader() {
       if (!activeInput) {
         $("osk-target-label").textContent = "Tap any text or password box to type";
-        $("osk-peek").classList.add("hidden");
         return;
       }
       const lbl = document.querySelector(`label[for="${activeInput.id}"]`);
       const labelText = lbl ? lbl.textContent : "Typing";
       const val = activeInput.value || "";
-      const isPw = activeInput.dataset.wasPassword === "1" || activeInput.type === "password";
-      if (isPw) {
-        $("osk-peek").classList.remove("hidden");
-        $("osk-peek").textContent = activeInput.type === "text" ? "Hide" : "Show";
-      } else {
-        $("osk-peek").classList.add("hidden");
-      }
       const preview = activeInput.type === "password" ? "•".repeat(val.length) : val;
       $("osk-target-label").textContent = preview ? `${labelText}: ${preview}` : labelText;
     }
 
     function openOSKForInput(inp) {
       if (!inp) return;
-      if (inp.type === "password") inp.dataset.wasPassword = "1";
       activeInput = inp;
       updateOSKHeader();
       $("osk-drawer").classList.add("visible");
@@ -1027,9 +1017,6 @@
     }
 
     function closeOSK() {
-      if (activeInput && activeInput.dataset.wasPassword === "1") {
-        activeInput.type = "password";
-      }
       if (activeInput) activeInput.blur();
       $("osk-drawer").classList.remove("visible");
     }
@@ -1069,7 +1056,7 @@
 
     function isOskEligible(el) {
       if (!el || el.tagName !== "INPUT") return false;
-      return ["text", "password", "email", "search", "url"].includes(el.type) || el.dataset.wasPassword === "1";
+      return ["text", "password", "email", "search", "url"].includes(el.type);
     }
 
     document.addEventListener("focusin", (e) => {
@@ -1077,12 +1064,6 @@
     });
     document.addEventListener("click", (e) => {
       if (isOskEligible(e.target)) openOSKForInput(e.target);
-    });
-
-    $("osk-peek").addEventListener("click", () => {
-      if (!activeInput || activeInput.dataset.wasPassword !== "1") return;
-      activeInput.type = activeInput.type === "password" ? "text" : "password";
-      updateOSKHeader();
     });
 
     $("btn-toggle-osk").addEventListener("click", () => {
