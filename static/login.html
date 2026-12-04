@@ -19,7 +19,7 @@
     }
     .card {
       width: 100%;
-      max-width: 380px;
+      max-width: 520px;
       background: #171d27;
       border: 1px solid #283142;
       border-radius: 14px;
@@ -29,7 +29,8 @@
     h1 { margin: 0 0 6px; font-size: 1.4rem; }
     p { margin: 0 0 20px; color: #93a1b7; font-size: 0.9rem; }
     label { display: block; font-size: 0.85rem; color: #93a1b7; margin-bottom: 6px; }
-    input[type="password"] {
+    input[type="password"],
+    input[type="text"] {
       width: 100%;
       padding: 11px 12px;
       border-radius: 8px;
@@ -51,6 +52,54 @@
       cursor: pointer;
     }
     button:hover { background: #3b78eb; }
+    .btn-ghost {
+      margin-top: 10px;
+      background: #212938;
+      border: 1px solid #2f3a4f;
+      color: #c9d5ea;
+      font-size: 0.9rem;
+    }
+    .btn-ghost:hover { background: #293346; }
+    .osk-panel {
+      display: none;
+      margin-top: 14px;
+      padding: 10px;
+      background: #10151e;
+      border: 1px solid #2c384e;
+      border-radius: 12px;
+    }
+    .osk-panel.visible { display: block; }
+    .osk-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 0.82rem;
+      color: #93a1b7;
+    }
+    .osk-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 4px;
+      justify-content: center;
+    }
+    .osk-row:last-child { margin-bottom: 0; }
+    .osk-key {
+      width: auto;
+      flex: 1;
+      padding: 9px 2px;
+      min-height: 40px;
+      border-radius: 7px;
+      border: 1px solid #2f3b50;
+      background: #1b2331;
+      color: #eef3fb;
+      font-size: 0.9rem;
+      font-weight: 600;
+      touch-action: manipulation;
+    }
+    .osk-key:hover, .osk-key:active { background: #4f8cff; }
+    .osk-key.wide { flex: 1.6; background: #232d40; }
+    .osk-key.space { flex: 3; }
     .err {
       margin-top: 12px;
       color: #ffb8b0;
@@ -72,9 +121,98 @@
       <input id="pw" type="password" autocomplete="current-password" required autofocus />
       <button type="submit">Sign In</button>
     </form>
+    <button id="btn-login-osk" class="btn-ghost" type="button">&#9000; On-Screen Keyboard</button>
+    <div id="login-osk" class="osk-panel">
+      <div class="osk-top">
+        <span>Touch Keyboard</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btn-pw-peek" class="osk-key" style="padding:4px 10px;min-height:30px;flex:none;">Show</button>
+          <button type="button" id="btn-pw-clear" class="osk-key" style="padding:4px 10px;min-height:30px;flex:none;">Clear</button>
+        </div>
+      </div>
+      <div id="login-osk-keys"></div>
+    </div>
     <div id="err" class="err"></div>
   </div>
   <script>
+    const pwInput = document.getElementById("pw");
+    const oskEl = document.getElementById("login-osk");
+    let oskMode = "alpha";
+    let oskShift = false;
+
+    const ALPHA_ROWS = [
+      ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+      ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+      ["SHIFT", "z", "x", "c", "v", "b", "n", "m", "BKSP"],
+      ["123", "-", "_", "SPACE", ".", "HIDE"],
+    ];
+    const SYM1_ROWS = [
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["#+=", "-", "_", "+", "=", "/", ":", ";", "BKSP"],
+      ["ABC", ".", ",", "'", "\"", "SPACE", "?", "HIDE"],
+    ];
+    const SYM2_ROWS = [
+      ["[", "]", "{", "}", "<", ">", "|", "\\", "~", "`"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["123", "/", ":", ";", "-", "_", "=", "'", "BKSP"],
+      ["ABC", ".", ",", "SPACE", "HIDE"],
+    ];
+
+    function renderLoginOsk() {
+      const rows = oskMode === "sym1" ? SYM1_ROWS : oskMode === "sym2" ? SYM2_ROWS : ALPHA_ROWS;
+      const root = document.getElementById("login-osk-keys");
+      root.innerHTML = "";
+      rows.forEach((row) => {
+        const r = document.createElement("div");
+        r.className = "osk-row";
+        row.forEach((key) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "osk-key";
+          if (key === "SPACE") { btn.classList.add("space"); btn.textContent = "Space"; }
+          else if (["SHIFT", "BKSP", "123", "ABC", "#+=", "HIDE"].includes(key)) {
+            btn.classList.add("wide");
+            btn.textContent = key === "SHIFT" ? (oskShift ? "⇧ ON" : "⇧") : key === "BKSP" ? "⌫" : key === "HIDE" ? "Hide" : key;
+          } else {
+            btn.textContent = oskShift && oskMode === "alpha" ? key.toUpperCase() : key;
+          }
+          btn.addEventListener("mousedown", (e) => e.preventDefault());
+          btn.addEventListener("click", () => {
+            if (key === "HIDE") { oskEl.classList.remove("visible"); return; }
+            if (key === "123") { oskMode = "sym1"; renderLoginOsk(); return; }
+            if (key === "#+=") { oskMode = "sym2"; renderLoginOsk(); return; }
+            if (key === "ABC") { oskMode = "alpha"; renderLoginOsk(); return; }
+            if (key === "SHIFT") { oskShift = !oskShift; renderLoginOsk(); return; }
+            const cur = pwInput.value || "";
+            if (key === "BKSP") pwInput.value = cur.slice(0, -1);
+            else if (key === "SPACE") pwInput.value = cur + " ";
+            else {
+              pwInput.value = cur + (oskShift && oskMode === "alpha" ? key.toUpperCase() : key);
+              if (oskShift) { oskShift = false; renderLoginOsk(); }
+            }
+          });
+          r.appendChild(btn);
+        });
+        root.appendChild(r);
+      });
+    }
+
+    document.getElementById("btn-login-osk").addEventListener("click", () => oskEl.classList.toggle("visible"));
+    document.getElementById("btn-pw-clear").addEventListener("click", () => { pwInput.value = ""; });
+    document.getElementById("btn-pw-peek").addEventListener("click", (e) => {
+      pwInput.type = pwInput.type === "password" ? "text" : "password";
+      e.target.textContent = pwInput.type === "text" ? "Hide" : "Show";
+    });
+    function maybeOpenLoginOsk() {
+      if ((navigator.maxTouchPoints || 0) > 0 || new URLSearchParams(location.search).get("touch") === "1") {
+        oskEl.classList.add("visible");
+      }
+    }
+    pwInput.addEventListener("focus", maybeOpenLoginOsk);
+    pwInput.addEventListener("click", maybeOpenLoginOsk);
+    renderLoginOsk();
+
     document.getElementById("login-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const errEl = document.getElementById("err");
@@ -82,7 +220,7 @@
       const res = await fetch("/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: document.getElementById("pw").value }),
+        body: JSON.stringify({ password: pwInput.value }),
       });
       if (res.ok) {
         const nextUrl = new URLSearchParams(location.search).get("next") || "/";

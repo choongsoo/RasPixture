@@ -622,10 +622,18 @@
             <div class="field">
               <label for="t-dp-on">Screen On Time</label>
               <input type="time" id="t-dp-on" />
+              <div class="chip-grid" style="margin-top:6px;">
+                <button class="chip" type="button" onclick="stepTimeInput('t-dp-on', -15)">-15m</button>
+                <button class="chip" type="button" onclick="stepTimeInput('t-dp-on', 15)">+15m</button>
+              </div>
             </div>
             <div class="field">
               <label for="t-dp-off">Screen Off Time</label>
               <input type="time" id="t-dp-off" />
+              <div class="chip-grid" style="margin-top:6px;">
+                <button class="chip" type="button" onclick="stepTimeInput('t-dp-off', -15)">-15m</button>
+                <button class="chip" type="button" onclick="stepTimeInput('t-dp-off', 15)">+15m</button>
+              </div>
             </div>
           </div>
           <div class="field">
@@ -638,6 +646,25 @@
               <option value="software">Software Black Screen Only</option>
             </select>
           </div>
+        </div>
+
+        <div class="sec-title">Admin Password</div>
+        <div class="card">
+          <div class="field">
+            <label for="t-pw-current">Current Admin Password</label>
+            <input type="password" id="t-pw-current" placeholder="Default: nixframe" />
+          </div>
+          <div class="field">
+            <label for="t-pw-new">New Password (min 6 chars)</label>
+            <input type="password" id="t-pw-new" placeholder="New password" />
+          </div>
+          <div class="field">
+            <label for="t-pw-confirm">Confirm New Password</label>
+            <input type="password" id="t-pw-confirm" placeholder="Confirm password" />
+          </div>
+          <button class="tbtn tbtn-primary" id="btn-t-change-pw" type="button" style="width:100%;">
+            Update Admin Password
+          </button>
         </div>
 
         <div class="sec-title">Raspberry Pi Telemetry</div>
@@ -658,8 +685,9 @@
     <!-- Built-In On-Screen Keyboard -->
     <div id="osk-drawer">
       <div class="osk-head">
-        <span id="osk-target-label">Typing...</span>
-        <div style="display:flex;gap:8px;">
+        <span id="osk-target-label">Tap any text or password box to type</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="tbtn hidden" style="min-height:34px;padding:4px 10px;font-size:0.82rem;" id="osk-peek" type="button">Show</button>
           <button class="tbtn" style="min-height:34px;padding:4px 10px;font-size:0.82rem;" id="osk-clear" type="button">Clear</button>
           <button class="tbtn tbtn-primary" style="min-height:34px;padding:4px 12px;font-size:0.82rem;" id="osk-done" type="button">Done</button>
         </div>
@@ -715,6 +743,7 @@
     }
 
     function openPane(name) {
+      if (typeof closeOSK === "function") closeOSK();
       ["overview", "source", "display", "device"].forEach((p) => {
         $("pane-" + p).classList.toggle("active", p === name);
         $("tabbtn-" + p).classList.toggle("active", p === name);
@@ -743,6 +772,16 @@
     function stepDuration(delta) {
       stateValues.duration = Math.max(2, Math.min(3600, stateValues.duration + delta));
       $("t-dur-val").textContent = `${stateValues.duration}s`;
+    }
+
+    function stepTimeInput(id, deltaMins) {
+      const el = $(id);
+      const [hh, mm] = (el.value || "07:00").split(":").map(Number);
+      let mins = ((Number.isFinite(hh) ? hh : 7) * 60 + (Number.isFinite(mm) ? mm : 0) + deltaMins) % 1440;
+      if (mins < 0) mins += 1440;
+      const nh = String(Math.floor(mins / 60)).padStart(2, "0");
+      const nm = String(mins % 60).padStart(2, "0");
+      el.value = `${nh}:${nm}`;
     }
 
     function setTouchVol(v) {
@@ -906,22 +945,28 @@
         `<strong>Memory:</strong> ${mem.percent ?? 0}% used &bull; <strong>Disk:</strong> ${st.percent ?? 0}% used`;
     }
 
-    /* Built-in On-Screen Keyboard */
+    /* Built-in On-Screen Keyboard (full QWERTY + numbers + ASCII symbols for passwords) */
     const ALPHA_ROWS = [
       ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
       ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
       ["SHIFT", "z", "x", "c", "v", "b", "n", "m", "BKSP"],
       ["123", "@", ".", ".com", "SPACE", "-", "_", "HIDE"],
     ];
-    const SYM_ROWS = [
+    const SYM1_ROWS = [
       ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-      ["!", "@", "#", "$", "%", "&", "*", "(", ")", "?"],
-      ["/", ":", ";", "-", "_", "+", "=", "'", "BKSP"],
-      ["ABC", ".", ",", ".com", "SPACE", "/", ":", "HIDE"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["#+=", "-", "_", "+", "=", "/", ":", ";", "BKSP"],
+      ["ABC", ".", ",", "'", "\"", "SPACE", "?", "HIDE"],
+    ];
+    const SYM2_ROWS = [
+      ["[", "]", "{", "}", "<", ">", "|", "\\", "~", "`"],
+      ["!", "@", "#", "$", "%", "^", "&", "*", "(", ")"],
+      ["123", "/", ":", ";", "-", "_", "=", "'", "BKSP"],
+      ["ABC", ".", ",", "@gmail.com", "SPACE", "HIDE"],
     ];
 
     function renderOSK() {
-      const rows = oskMode === "sym" ? SYM_ROWS : ALPHA_ROWS;
+      const rows = oskMode === "sym1" ? SYM1_ROWS : oskMode === "sym2" ? SYM2_ROWS : ALPHA_ROWS;
       const root = $("osk-keys");
       root.innerHTML = "";
       rows.forEach((row) => {
@@ -934,9 +979,13 @@
           if (key === "SPACE") {
             btn.classList.add("space");
             btn.textContent = "Space";
-          } else if (["SHIFT", "BKSP", "123", "ABC", "HIDE", ".com"].includes(key)) {
+          } else if (["SHIFT", "BKSP", "123", "ABC", "#+=", "HIDE", ".com", "@gmail.com"].includes(key)) {
             btn.classList.add("wide");
-            btn.textContent = key === "SHIFT" ? (oskShift ? "⇧ ON" : "⇧") : key === "BKSP" ? "⌫" : key === "HIDE" ? "Hide" : key;
+            btn.textContent =
+              key === "SHIFT" ? (oskShift ? "⇧ ON" : "⇧")
+              : key === "BKSP" ? "⌫"
+              : key === "HIDE" ? "Hide"
+              : key;
           } else {
             btn.textContent = oskShift && oskMode === "alpha" ? key.toUpperCase() : key;
           }
@@ -948,47 +997,109 @@
       });
     }
 
-    function handleOSKKey(key) {
-      if (key === "HIDE") {
-        $("osk-drawer").classList.remove("visible");
+    function updateOSKHeader() {
+      if (!activeInput) {
+        $("osk-target-label").textContent = "Tap any text or password box to type";
+        $("osk-peek").classList.add("hidden");
         return;
       }
-      if (key === "123") { oskMode = "sym"; renderOSK(); return; }
+      const lbl = document.querySelector(`label[for="${activeInput.id}"]`);
+      const labelText = lbl ? lbl.textContent : "Typing";
+      const val = activeInput.value || "";
+      const isPw = activeInput.dataset.wasPassword === "1" || activeInput.type === "password";
+      if (isPw) {
+        $("osk-peek").classList.remove("hidden");
+        $("osk-peek").textContent = activeInput.type === "text" ? "Hide" : "Show";
+      } else {
+        $("osk-peek").classList.add("hidden");
+      }
+      const preview = activeInput.type === "password" ? "•".repeat(val.length) : val;
+      $("osk-target-label").textContent = preview ? `${labelText}: ${preview}` : labelText;
+    }
+
+    function openOSKForInput(inp) {
+      if (!inp) return;
+      if (inp.type === "password") inp.dataset.wasPassword = "1";
+      activeInput = inp;
+      updateOSKHeader();
+      $("osk-drawer").classList.add("visible");
+      setTimeout(() => inp.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+    }
+
+    function closeOSK() {
+      if (activeInput && activeInput.dataset.wasPassword === "1") {
+        activeInput.type = "password";
+      }
+      if (activeInput) activeInput.blur();
+      $("osk-drawer").classList.remove("visible");
+    }
+
+    function handleOSKKey(key) {
+      if (key === "HIDE") { closeOSK(); return; }
+      if (key === "123") { oskMode = "sym1"; renderOSK(); return; }
+      if (key === "#+=") { oskMode = "sym2"; renderOSK(); return; }
       if (key === "ABC") { oskMode = "alpha"; renderOSK(); return; }
       if (key === "SHIFT") { oskShift = !oskShift; renderOSK(); return; }
       if (!activeInput) return;
 
       const cur = activeInput.value || "";
+      const start = typeof activeInput.selectionStart === "number" ? activeInput.selectionStart : cur.length;
+      const end = typeof activeInput.selectionEnd === "number" ? activeInput.selectionEnd : cur.length;
+
       if (key === "BKSP") {
-        activeInput.value = cur.slice(0, -1);
-      } else if (key === "SPACE") {
-        activeInput.value = cur + " ";
+        if (start !== end) {
+          activeInput.value = cur.slice(0, start) + cur.slice(end);
+          activeInput.setSelectionRange?.(start, start);
+        } else if (start > 0) {
+          activeInput.value = cur.slice(0, start - 1) + cur.slice(end);
+          activeInput.setSelectionRange?.(start - 1, start - 1);
+        }
       } else {
-        const ch = oskShift && oskMode === "alpha" ? key.toUpperCase() : key;
-        activeInput.value = cur + ch;
+        const ch =
+          key === "SPACE" ? " "
+          : (oskShift && oskMode === "alpha" ? key.toUpperCase() : key);
+        activeInput.value = cur.slice(0, start) + ch + cur.slice(end);
+        const nextPos = start + ch.length;
+        activeInput.setSelectionRange?.(nextPos, nextPos);
         if (oskShift) { oskShift = false; renderOSK(); }
       }
       activeInput.dispatchEvent(new Event("input", { bubbles: true }));
+      updateOSKHeader();
     }
 
-    document.querySelectorAll('input[type="text"], input[type="password"]').forEach((inp) => {
-      inp.addEventListener("focus", () => {
-        activeInput = inp;
-        const lbl = document.querySelector(`label[for="${inp.id}"]`);
-        $("osk-target-label").textContent = lbl ? lbl.textContent : "Typing";
-        $("osk-drawer").classList.add("visible");
-      });
+    function isOskEligible(el) {
+      if (!el || el.tagName !== "INPUT") return false;
+      return ["text", "password", "email", "search", "url"].includes(el.type) || el.dataset.wasPassword === "1";
+    }
+
+    document.addEventListener("focusin", (e) => {
+      if (isOskEligible(e.target)) openOSKForInput(e.target);
+    });
+    document.addEventListener("click", (e) => {
+      if (isOskEligible(e.target)) openOSKForInput(e.target);
+    });
+
+    $("osk-peek").addEventListener("click", () => {
+      if (!activeInput || activeInput.dataset.wasPassword !== "1") return;
+      activeInput.type = activeInput.type === "password" ? "text" : "password";
+      updateOSKHeader();
     });
 
     $("btn-toggle-osk").addEventListener("click", () => {
-      $("osk-drawer").classList.toggle("visible");
+      if ($("osk-drawer").classList.contains("visible")) {
+        closeOSK();
+      } else {
+        updateOSKHeader();
+        $("osk-drawer").classList.add("visible");
+      }
     });
     $("osk-clear").addEventListener("click", () => {
-      if (activeInput) activeInput.value = "";
+      if (!activeInput) return;
+      activeInput.value = "";
+      activeInput.dispatchEvent(new Event("input", { bubbles: true }));
+      updateOSKHeader();
     });
-    $("osk-done").addEventListener("click", () => {
-      $("osk-drawer").classList.remove("visible");
-    });
+    $("osk-done").addEventListener("click", closeOSK);
 
     bindChipGroup("src-mode-chips", "mode", updateSourceCards);
     bindChipGroup("src-interval-chips", "interval");
@@ -1057,6 +1168,31 @@
         };
         out.appendChild(btn);
       });
+    });
+
+    $("btn-t-change-pw").addEventListener("click", async () => {
+      const current_password = $("t-pw-current").value;
+      const new_password = $("t-pw-new").value;
+      const confirm_pw = $("t-pw-confirm").value;
+      if (new_password !== confirm_pw) {
+        showToast("New passwords do not match");
+        return;
+      }
+      const res = await touchApi("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ current_password, new_password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || "Password update failed");
+        return;
+      }
+      $("t-pw-current").value = "";
+      $("t-pw-new").value = "";
+      $("t-pw-confirm").value = "";
+      closeOSK();
+      showToast("Admin password updated");
     });
 
     $("btn-t-show-setup").addEventListener("click", async () => {
