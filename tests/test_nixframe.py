@@ -17,6 +17,7 @@ from PIL import Image
 from nixframe.auth import (
     DEFAULT_ADMIN_PASSWORD,
     SESSION_COOKIE_NAME,
+    SESSION_TTL_SECONDS,
     create_session_token,
     hash_password,
     verify_password,
@@ -661,6 +662,83 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(json.loads(reboot_res.text)["ok"])
             await asyncio.sleep(0.9)
             self.assertTrue(mock_reboot.called)
+
+    async def test_five_minute_inactivity_and_explicit_logout(self):
+        self.assertEqual(SESSION_TTL_SECONDS, 300)
+
+        login_res = await self.nf.handle_login_submit(
+            FakeJsonReq({"password": DEFAULT_ADMIN_PASSWORD}, app=self.app, path="/login")  # type: ignore[arg-type]
+        )
+        self.assertEqual(login_res.status, 200)
+        cookie_val = login_res.cookies[SESSION_COOKIE_NAME].value
+        self.assertEqual(int(login_res.cookies[SESSION_COOKIE_NAME]["max-age"]), 300)
+
+        # Active request (no poll=1) slides the 5-minute cookie forward
+        active_res = await auth_middleware(
+            make_mocked_request(
+                "GET",
+                "/api/status",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_get_status,
+        )
+        self.assertEqual(active_res.status, 200)
+        self.assertIn(SESSION_COOKIE_NAME, active_res.cookies)
+        self.assertEqual(int(active_res.cookies[SESSION_COOKIE_NAME]["max-age"]), 300)
+
+        # Passive poll request (?poll=1) does NOT refresh/slide the session cookie
+        poll_res = await auth_middleware(
+            make_mocked_request(
+                "GET",
+                "/api/status?poll=1",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_get_status,
+        )
+        self.assertEqual(poll_res.status, 200)
+        self.assertNotIn(SESSION_COOKIE_NAME, poll_res.cookies)
+
+        # Keepalive endpoint slides session when authenticated, fails 401 when not
+        unauth_ka = await auth_middleware(
+            make_mocked_request("POST", "/api/auth/keepalive", app=self.app),
+            self.nf.handle_keepalive,
+        )
+        self.assertEqual(unauth_ka.status, 401)
+        ka_res = await auth_middleware(
+            make_mocked_request(
+                "POST",
+                "/api/auth/keepalive",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_keepalive,
+        )
+        self.assertEqual(ka_res.status, 200)
+        self.assertIn(SESSION_COOKIE_NAME, ka_res.cookies)
+
+        # Explicit logout deletes cookie and revokes token immediately server-side
+        logout_res = await auth_middleware(
+            make_mocked_request(
+                "POST",
+                "/logout",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_logout,
+        )
+        self.assertEqual(logout_res.status, 200)
+        after_logout = await auth_middleware(
+            make_mocked_request(
+                "GET",
+                "/api/config",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_get_config,
+        )
+        self.assertEqual(after_logout.status, 401)
 
 
 if __name__ == "__main__":

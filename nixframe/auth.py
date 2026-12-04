@@ -9,7 +9,7 @@ import time
 
 DEFAULT_ADMIN_PASSWORD = "nixframe"
 SESSION_COOKIE_NAME = "nf_session"
-SESSION_TTL_SECONDS = 7 * 24 * 3600
+SESSION_TTL_SECONDS = 5 * 60  # 5-minute inactivity timeout
 PBKDF2_ITERATIONS = 100_000
 
 

@@ -596,6 +596,7 @@
       </div>
       <div class="topbar-actions">
         <a class="btn" href="/display?preview=1" target="_blank">Preview</a>
+        <button class="btn" id="btn-topbar-logout" type="button">Log Out</button>
         <button class="btn btn-primary" id="btn-save" type="button">Save</button>
       </div>
     </div>
@@ -1639,10 +1640,16 @@
     $("btn-power-toggle").addEventListener("click", () => {
       setPower(currentPower.is_on ? "off" : "on");
     });
-    $("btn-logout").addEventListener("click", async () => {
-      await fetch("/logout", { method: "POST" });
-      location.href = "/login";
-    });
+    async function performLogout(reason = "logout") {
+      stopSysPolling();
+      try {
+        await fetch("/logout", { method: "POST" });
+      } catch (_) {}
+      location.href = reason === "timeout" ? "/login?reason=timeout" : "/login?reason=logout";
+    }
+
+    $("btn-topbar-logout").addEventListener("click", () => performLogout("logout"));
+    $("btn-logout").addEventListener("click", () => performLogout("logout"));
 
     $("btn-change-pw").addEventListener("click", async () => {
       const current_password = $("pw-current").value;
@@ -1716,7 +1723,7 @@
           updateNowPlayingUI(msg.now_playing);
         }
         if (msg.sync || msg.power || msg.type === "display_update") {
-          const res = await apiFetch("/api/status");
+          const res = await apiFetch("/api/status?poll=1");
           updateStatusUI(await res.json());
         }
       };
@@ -1811,10 +1818,11 @@
       }
     }
 
-    async function refreshSystemStatus() {
+    async function refreshSystemStatus(isPoll = false) {
       const level = $("log-level-filter").value;
       const qs = new URLSearchParams({ limit: "300" });
       if (level) qs.set("level", level);
+      if (isPoll) qs.set("poll", "1");
       const res = await apiFetch(`/api/system?${qs.toString()}`);
       renderSystemData(await res.json());
     }
@@ -1823,7 +1831,7 @@
       stopSysPolling();
       if (activeTab === "system" && $("sys-autorefresh").checked) {
         sysPollTimer = setInterval(() => {
-          refreshSystemStatus().catch(() => {});
+          refreshSystemStatus(true).catch(() => {});
         }, 2000);
       }
     }
@@ -1867,6 +1875,25 @@
       URL.revokeObjectURL(a.href);
     });
 
+    const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
+    let idleTimerId = null;
+    let lastKeepaliveAt = 0;
+
+    function resetAdminInactivity() {
+      clearTimeout(idleTimerId);
+      idleTimerId = setTimeout(() => performLogout("timeout"), INACTIVITY_TIMEOUT_MS);
+      const now = Date.now();
+      if (now - lastKeepaliveAt >= 60000) {
+        lastKeepaliveAt = now;
+        apiFetch("/api/auth/keepalive", { method: "POST" }).catch(() => {});
+      }
+    }
+
+    ["pointerdown", "keydown", "touchstart", "click", "input", "scroll"].forEach((evt) => {
+      document.addEventListener(evt, resetAdminInactivity, { passive: true });
+    });
+
+    resetAdminInactivity();
     loadInitial();
     connectWs();
   </script>

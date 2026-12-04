@@ -111,12 +111,32 @@
       font-size: 0.86rem;
       display: none;
     }
+    .info {
+      margin-bottom: 14px;
+      color: #ffd080;
+      background: rgba(243, 156, 18, 0.14);
+      border: 1px solid rgba(243, 156, 18, 0.35);
+      padding: 9px 11px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      display: none;
+    }
+    .back-link {
+      display: block;
+      margin-top: 14px;
+      text-align: center;
+      color: #8ea1bd;
+      font-size: 0.88rem;
+      text-decoration: none;
+    }
+    .back-link:hover { color: #dbe6f7; }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>NixFrame Control</h1>
     <p>Enter the admin password to configure your photo frame.</p>
+    <div id="info-banner" class="info"></div>
     <form id="login-form">
       <label for="pw">Admin Password</label>
       <input id="pw" type="password" autocomplete="current-password" required autofocus />
@@ -133,8 +153,22 @@
       <div id="login-osk-keys"></div>
     </div>
     <div id="err" class="err"></div>
+    <a id="link-back-display" class="back-link" href="/display">&#8249; Back to Photo Frame Display</a>
   </div>
   <script>
+    const loginParams = new URLSearchParams(location.search);
+    const reason = loginParams.get("reason");
+    const infoEl = document.getElementById("info-banner");
+    if (reason === "timeout") {
+      infoEl.textContent = "Session expired after 5 minutes of inactivity. Please sign in again.";
+      infoEl.style.display = "block";
+    } else if (reason === "logout") {
+      infoEl.textContent = "You have been signed out.";
+      infoEl.style.display = "block";
+    }
+    if (loginParams.get("touch") === "1") {
+      document.getElementById("link-back-display").href = "/display?touch=1";
+    }
     const pwInput = document.getElementById("pw");
     const oskEl = document.getElementById("login-osk");
     let oskMode = "alpha";

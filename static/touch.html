@@ -57,6 +57,7 @@
     .topbar {
       flex-shrink: 0;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
@@ -394,6 +395,7 @@
       </div>
       <div class="topbar-right">
         <button class="tbtn" id="btn-toggle-osk" type="button">&#9000; Keys</button>
+        <button class="tbtn tbtn-danger" id="btn-touch-logout" type="button">Log Out</button>
         <button class="tbtn tbtn-primary" id="btn-touch-save" type="button">Save &amp; Apply</button>
       </div>
     </header>
@@ -681,6 +683,7 @@
         <div class="card">
           <div class="grid-2">
             <button class="tbtn" id="btn-t-show-setup" type="button">Show First-Time Setup Screen</button>
+            <button class="tbtn tbtn-danger" id="btn-t-logout" type="button">Log Out of UI</button>
             <button class="tbtn tbtn-danger" id="btn-t-reboot" type="button">&#8635; Reboot Raspberry Pi</button>
           </div>
         </div>
@@ -1237,6 +1240,43 @@
       $("t-reboot-msg").textContent = data.message || "Restarting now...";
     });
 
+    const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000;
+    const isKioskTouch = qs.get("kiosk") === "1";
+    let touchIdleTimerId = null;
+    let lastTouchKeepaliveAt = 0;
+
+    async function performTouchLogout(isTimeout = false) {
+      clearTimeout(touchIdleTimerId);
+      try {
+        await fetch("/logout", { method: "POST" });
+      } catch (_) {}
+      if (isTimeout && isKioskTouch) {
+        location.replace($("btn-back-display").href);
+        return;
+      }
+      const nextTarget = encodeURIComponent(location.pathname + location.search);
+      const reason = isTimeout ? "timeout" : "logout";
+      const extraTouch = keepTouchParam ? "&touch=1" : "";
+      location.replace(`/login?next=${nextTarget}&reason=${reason}${extraTouch}`);
+    }
+
+    function resetTouchInactivity() {
+      clearTimeout(touchIdleTimerId);
+      touchIdleTimerId = setTimeout(() => performTouchLogout(true), INACTIVITY_TIMEOUT_MS);
+      const now = Date.now();
+      if (now - lastTouchKeepaliveAt >= 60000) {
+        lastTouchKeepaliveAt = now;
+        touchApi("/api/auth/keepalive", { method: "POST" }).catch(() => {});
+      }
+    }
+
+    $("btn-touch-logout").addEventListener("click", () => performTouchLogout(false));
+    $("btn-t-logout").addEventListener("click", () => performTouchLogout(false));
+    ["pointerdown", "keydown", "touchstart", "click", "input", "scroll"].forEach((evt) => {
+      document.addEventListener(evt, resetTouchInactivity, { passive: true });
+    });
+
+    resetTouchInactivity();
     renderOSK();
     loadAll();
   </script>

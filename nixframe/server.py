@@ -77,8 +77,21 @@ async def auth_middleware(request: web.Request, handler: Any) -> web.StreamRespo
     nf: NixFrameApp = request.app[NIXFRAME_APP_KEY]
     token = request.cookies.get(SESSION_COOKIE_NAME)
     secret = nf.config_store.get()["auth"]["session_secret"]
-    if verify_session_token(token, secret):
-        return await handler(request)
+    if token and token not in nf.revoked_tokens and verify_session_token(token, secret):
+        resp = await handler(request)
+        # Slide session expiration forward on active requests, but not background polling
+        query = getattr(request, "query", None) or {}
+        if query.get("poll") != "1":
+            refreshed = create_session_token(secret)
+            resp.set_cookie(
+                SESSION_COOKIE_NAME,
+                refreshed,
+                max_age=SESSION_TTL_SECONDS,
+                httponly=True,
+                samesite="Lax",
+                path="/",
+            )
+        return resp
 
     if path.startswith("/api/"):
         return web.json_response({"error": "Authentication required"}, status=401)
@@ -99,6 +112,7 @@ class NixFrameApp:
         self.log_handler = self._attach_log_handler()
 
         self.websockets: set[web.WebSocketResponse] = set()
+        self.revoked_tokens: set[str] = set()
         self.sync_trigger = asyncio.Event()
         self.sync_lock = asyncio.Lock()
         self.sync_status: dict[str, Any] = {
@@ -144,6 +158,7 @@ class NixFrameApp:
         app.router.add_post("/api/power", self.handle_post_power)
         app.router.add_post("/api/display/command", self.handle_display_command)
         app.router.add_post("/api/auth/password", self.handle_change_password)
+        app.router.add_post("/api/auth/keepalive", self.handle_keepalive)
         app.router.add_post("/api/nixplay/test", self.handle_test_nixplay)
         app.router.add_get("/api/system", self.handle_get_system)
         app.router.add_post("/api/system/reboot", self.handle_reboot)
@@ -383,9 +398,17 @@ class NixFrameApp:
         return resp
 
     async def handle_logout(self, request: web.Request) -> web.Response:
+        token = request.cookies.get(SESSION_COOKIE_NAME)
+        if token:
+            if len(self.revoked_tokens) > 500:
+                self.revoked_tokens.clear()
+            self.revoked_tokens.add(token)
         resp = web.json_response({"ok": True})
         resp.del_cookie(SESSION_COOKIE_NAME, path="/")
         return resp
+
+    async def handle_keepalive(self, request: web.Request) -> web.Response:
+        return web.json_response({"ok": True})
 
     async def handle_display_page(self, request: web.Request) -> web.FileResponse:
         return web.FileResponse(self.static_dir / "display.html")
