@@ -28,12 +28,20 @@ from .sync import (
     NixplayClient,
     NixplaySource,
 )
-from .system_info import RingBufferLogHandler, SystemMonitor
+from .system_info import RingBufferLogHandler, SystemMonitor, trigger_host_reboot
 
 logger = logging.getLogger("nixframe.server")
 NIXFRAME_APP_KEY: web.AppKey["NixFrameApp"] = web.AppKey("nixframe", object)  # type: ignore[arg-type]
 
-PUBLIC_EXACT_PATHS = {"/display", "/login", "/logout", "/ws", "/api/display/state"}
+PUBLIC_EXACT_PATHS = {
+    "/display",
+    "/touch",
+    "/login",
+    "/logout",
+    "/ws",
+    "/api/display/state",
+    "/api/touch/session",
+}
 PUBLIC_PREFIXES = ("/photos/",)
 
 
@@ -117,7 +125,9 @@ class NixFrameApp:
 
         # Public kiosk & auth routes
         app.router.add_get("/display", self.handle_display_page)
+        app.router.add_get("/touch", self.handle_touch_page)
         app.router.add_get("/api/display/state", self.handle_display_state)
+        app.router.add_post("/api/touch/session", self.handle_touch_session)
         app.router.add_get("/photos/{filename}", self.handle_photo)
         app.router.add_get("/ws", self.handle_ws)
         app.router.add_get("/login", self.handle_login_page)
@@ -136,6 +146,7 @@ class NixFrameApp:
         app.router.add_post("/api/auth/password", self.handle_change_password)
         app.router.add_post("/api/nixplay/test", self.handle_test_nixplay)
         app.router.add_get("/api/system", self.handle_get_system)
+        app.router.add_post("/api/system/reboot", self.handle_reboot)
         app.router.add_post("/api/logs/clear", self.handle_clear_logs)
 
         app.on_startup.append(self._on_startup)
@@ -309,6 +320,7 @@ class NixFrameApp:
             "slideshow": cfg["slideshow"],
             "power": self.power.status(cfg["display_power"]),
             "sync": self.sync_status,
+            "touch": self.monitor.detect_touch_display(),
             "playlist": self.current_playlist(),
         }
 
@@ -321,6 +333,7 @@ class NixFrameApp:
             "sync": self.sync_status,
             "power": self.power.status(cfg["display_power"]),
             "now_playing": self.now_playing,
+            "touch": self.monitor.detect_touch_display(),
             "cached_count": self.cache.count(cfg["source"]["mode"]),
             "playlist_count": len(self.current_playlist()),
             "mdns_url": urls[0],
@@ -376,6 +389,40 @@ class NixFrameApp:
 
     async def handle_display_page(self, request: web.Request) -> web.FileResponse:
         return web.FileResponse(self.static_dir / "display.html")
+
+    async def handle_touch_page(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(self.static_dir / "touch.html")
+
+    def _is_direct_loopback(self, request: web.Request) -> bool:
+        if any(request.headers.get(h) for h in ("X-Forwarded-For", "Forwarded", "X-Real-IP")):
+            return False
+        transport = request.transport
+        if transport is None:
+            return False
+        peer = transport.get_extra_info("peername")
+        if not isinstance(peer, tuple) or not peer:
+            return False
+        return str(peer[0]) in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+
+    async def handle_touch_session(self, request: web.Request) -> web.Response:
+        """Issue an admin session cookie only for the local kiosk browser on loopback."""
+        if not self._is_direct_loopback(request):
+            return web.json_response(
+                {"ok": False, "error": "Local touch session is restricted to the display host."},
+                status=403,
+            )
+        secret = self.config_store.get()["auth"]["session_secret"]
+        token = create_session_token(secret)
+        resp = web.json_response({"ok": True})
+        resp.set_cookie(
+            SESSION_COOKIE_NAME,
+            token,
+            max_age=SESSION_TTL_SECONDS,
+            httponly=True,
+            samesite="Lax",
+            path="/",
+        )
+        return resp
 
     async def handle_display_state(self, request: web.Request) -> web.Response:
         return web.json_response(self.display_state_payload())
@@ -533,6 +580,27 @@ class NixFrameApp:
         self.log_handler.clear()
         logger.info("Diagnostic log cleared by admin")
         return web.json_response({"ok": True})
+
+    async def handle_reboot(self, request: web.Request) -> web.Response:
+        import platform
+
+        if platform.system() != "Linux":
+            ok, msg = trigger_host_reboot()
+            if not ok:
+                return web.json_response({"ok": False, "error": msg}, status=501)
+            return web.json_response({"ok": True, "message": msg})
+
+        logger.warning("Host reboot requested via UI")
+        await self.broadcast({"type": "system_rebooting", "message": "Rebooting Raspberry Pi..."})
+
+        async def _delayed_reboot() -> None:
+            await asyncio.sleep(0.8)
+            ok, msg = await asyncio.to_thread(trigger_host_reboot)
+            if not ok:
+                logger.error("Host reboot failed: %s", msg)
+
+        asyncio.create_task(_delayed_reboot())
+        return web.json_response({"ok": True, "message": "Rebooting Raspberry Pi..."})
 
     async def handle_display_command(self, request: web.Request) -> web.Response:
         body = await request.json()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 import tempfile
@@ -26,7 +27,7 @@ from nixframe.config import ConfigStore
 from nixframe.power import is_schedule_active
 from nixframe.server import NixFrameApp, auth_middleware
 from nixframe.sync import NixplayClient, NixplaySource, _effective_target_size
-from nixframe.system_info import RingBufferLogHandler, SystemMonitor
+from nixframe.system_info import RingBufferLogHandler, SystemMonitor, detect_touch_display
 
 
 def _make_jpeg(width: int, height: int, color: tuple[int, int, int] = (80, 140, 200)) -> bytes:
@@ -553,6 +554,113 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(disp_payload["playlist"], [])
         self.assertEqual(disp_payload["sync"]["state"], "syncing")
         self.assertIn("Winter", disp_payload["sync"]["message"])
+
+    async def test_touch_detection_session_and_reboot_endpoints(self):
+        from unittest.mock import MagicMock, patch
+
+        # Touch display detection against fake sysfs input hierarchy
+        with tempfile.TemporaryDirectory() as sys_dir:
+            root = Path(sys_dir)
+            mouse_cap = root / "input0" / "capabilities"
+            mouse_cap.mkdir(parents=True)
+            (root / "input0" / "name").write_text("USB Optical Mouse", encoding="utf-8")
+            (mouse_cap / "ev").write_text("17\n", encoding="utf-8")
+            (mouse_cap / "prop").write_text("0\n", encoding="utf-8")
+
+            pad_cap = root / "input1" / "capabilities"
+            pad_cap.mkdir(parents=True)
+            (root / "input1" / "name").write_text("SynPS/2 Synaptics TouchPad", encoding="utf-8")
+            (pad_cap / "ev").write_text("b\n", encoding="utf-8")
+            (pad_cap / "prop").write_text("1\n", encoding="utf-8")
+
+            none_detected = detect_touch_display(root)
+            self.assertFalse(none_detected["detected"])
+
+            ts_cap = root / "input2" / "capabilities"
+            ts_cap.mkdir(parents=True)
+            (root / "input2" / "name").write_text("raspberrypi-ts", encoding="utf-8")
+            (ts_cap / "ev").write_text("b\n", encoding="utf-8")
+            (ts_cap / "prop").write_text("2\n", encoding="utf-8")
+
+            detected = detect_touch_display(root)
+            self.assertTrue(detected["detected"])
+            self.assertEqual(detected["devices"], ["raspberrypi-ts"])
+
+        # display_state_payload includes touch info and /touch route is public
+        self.assertIn("touch", self.nf.display_state_payload())
+        touch_page_req = make_mocked_request("GET", "/touch", app=self.app)
+        touch_page_res = await auth_middleware(touch_page_req, self.nf.handle_touch_page)
+        self.assertEqual(touch_page_res.status, 200)
+
+        # Remote / transportless / proxied /api/touch/session requests are rejected (403)
+        remote_req = make_mocked_request("POST", "/api/touch/session", app=self.app)
+        remote_res = await auth_middleware(remote_req, self.nf.handle_touch_session)
+        self.assertEqual(remote_res.status, 403)
+
+        proxied_transport = MagicMock()
+        proxied_transport.get_extra_info.return_value = ("127.0.0.1", 51234)
+        proxied_req = make_mocked_request(
+            "POST",
+            "/api/touch/session",
+            headers={"X-Forwarded-For": "192.168.1.99"},
+            transport=proxied_transport,
+            app=self.app,
+        )
+        proxied_res = await auth_middleware(proxied_req, self.nf.handle_touch_session)
+        self.assertEqual(proxied_res.status, 403)
+
+        # Genuine local loopback request obtains valid session cookie for /touch settings
+        loop_transport = MagicMock()
+        loop_transport.get_extra_info.return_value = ("127.0.0.1", 51235)
+        loop_req = make_mocked_request("POST", "/api/touch/session", transport=loop_transport, app=self.app)
+        loop_res = await auth_middleware(loop_req, self.nf.handle_touch_session)
+        self.assertEqual(loop_res.status, 200)
+        touch_cookie = loop_res.cookies[SESSION_COOKIE_NAME].value
+
+        cfg_res = await auth_middleware(
+            make_mocked_request(
+                "GET",
+                "/api/config",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={touch_cookie}"},
+                app=self.app,
+            ),
+            self.nf.handle_get_config,
+        )
+        self.assertEqual(cfg_res.status, 200)
+
+        # Reboot endpoint requires auth
+        unauth_reboot = await auth_middleware(
+            make_mocked_request("POST", "/api/system/reboot", app=self.app),
+            self.nf.handle_reboot,
+        )
+        self.assertEqual(unauth_reboot.status, 401)
+
+        # Non-Linux reboot returns 501 cleanly without executing shutdown
+        with patch("platform.system", return_value="Darwin"):
+            darwin_req = make_mocked_request(
+                "POST",
+                "/api/system/reboot",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={touch_cookie}"},
+                app=self.app,
+            )
+            darwin_res = await auth_middleware(darwin_req, self.nf.handle_reboot)
+            self.assertEqual(darwin_res.status, 501)
+
+        # Mocked Linux reboot schedules host reboot cleanly without actually rebooting
+        with patch("platform.system", return_value="Linux"), patch(
+            "nixframe.server.trigger_host_reboot", return_value=(True, "Rebooting Raspberry Pi...")
+        ) as mock_reboot:
+            reboot_req = make_mocked_request(
+                "POST",
+                "/api/system/reboot",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={touch_cookie}"},
+                app=self.app,
+            )
+            reboot_res = await auth_middleware(reboot_req, self.nf.handle_reboot)
+            self.assertEqual(reboot_res.status, 200)
+            self.assertTrue(json.loads(reboot_res.text)["ok"])
+            await asyncio.sleep(0.9)
+            self.assertTrue(mock_reboot.called)
 
 
 if __name__ == "__main__":

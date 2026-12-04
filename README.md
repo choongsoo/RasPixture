@@ -7,7 +7,8 @@ A lightweight, self-contained digital photo (and video) frame client designed fo
 ## Features
 
 - **Auto-Boot Kiosk Mode:** Launches fullscreen at boot into your configured slideshow—or, on first boot, shows a **First-Time Setup** screen with the remote Web UI URLs (`http://<hostname>.local:8420` based on your Pi's configured hostname, e.g., `http://nixframe.local:8420`, plus its LAN IP).
-- **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Settings**, **System**), accessible from any phone or computer on your network. Default password is **`nixframe`**.
+- **Optional Touch Display UI:** If Raspberry Pi detects a connected touch screen (via Linux input capabilities), NixFrame automatically offers **Configure on This Screen** during setup and enables an on-screen tap overlay during playback to pause/skip, open full touch-friendly Settings (`/touch` with a built-in on-screen keyboard), or reboot the Pi—while keeping the remote Web UI available.
+- **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Settings**, **System**), accessible from any phone or computer on your network, with Raspberry Pi reboot support. Default password is **`nixframe`**.
 - **Photo & Video Sources:**
   - **Nixplay Cloud Account:** Connects to Nixplay (`/v3/playlists` + `/v3/playlists/{id}/slides`), rate-limits downloads cleanly, fails fast on errors, and caches media locally for offline playback.
   - **Local Folder:** Reads photos & videos (`.jpg`, `.png`, `.webp`, `.mp4`, `.m4v`, `.webm`, `.mov`) from a local directory (e.g., synced via `rclone` or Syncthing).

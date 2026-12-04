@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>NixFrame Touch Control</title>
+  <style>
+    :root {
+      --bg: #0f131a;
+      --card: #171d27;
+      --card-2: #11161f;
+      --border: #2a3446;
+      --text: #eef3fb;
+      --muted: #93a3bc;
+      --accent: #4f8cff;
+      --ok: #2ecc71;
+      --warn: #f39c12;
+      --err: #e74c3c;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    #touch-root {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      overflow: hidden;
+    }
+    #touch-root.orient-90 {
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+    #touch-root.orient-180 {
+      transform: translate(-50%, -50%) rotate(180deg);
+    }
+    #touch-root.orient-270 {
+      width: 100vh;
+      height: 100vw;
+      transform: translate(-50%, -50%) rotate(270deg);
+    }
+
+    .topbar {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: rgba(18, 24, 34, 0.96);
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .topbar-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .tbtn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 48px;
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #212a39;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      touch-action: manipulation;
+    }
+    .tbtn:active { transform: scale(0.97); }
+    .tbtn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tbtn-danger {
+      background: rgba(231, 76, 60, 0.2);
+      border-color: rgba(231, 76, 60, 0.55);
+      color: #ffb8b0;
+    }
+    .tbtn-ok {
+      background: rgba(46, 204, 113, 0.18);
+      border-color: rgba(46, 204, 113, 0.45);
+      color: #84ebb0;
+    }
+
+    .tabs-bar {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      padding: 10px 14px;
+      background: #131822;
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      min-height: 48px;
+      padding: 8px 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .tab-btn.active {
+      background: rgba(79, 140, 255, 0.2);
+      border-color: var(--accent);
+      color: #9ec0ff;
+    }
+
+    .scroll-area {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 14px 16px 28px;
+    }
+    .pane { max-width: 900px; margin: 0 auto; display: none; }
+    .pane.active { display: block; }
+
+    .sec-title {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 16px 4px 8px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    .chip-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .chip.active {
+      background: rgba(79, 140, 255, 0.22);
+      border-color: var(--accent);
+      color: #a9c7ff;
+    }
+
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label {
+      display: block;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"],
+    input[type="password"],
+    input[type="number"],
+    input[type="time"],
+    select {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 1rem;
+    }
+    input[type="range"] {
+      width: 100%;
+      height: 36px;
+      accent-color: var(--accent);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(42, 52, 70, 0.65);
+    }
+    .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .toggle-title { font-size: 0.98rem; font-weight: 600; }
+    .toggle-sub { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+    .switch {
+      position: relative;
+      width: 58px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: #2b3447;
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      left: 4px;
+      top: 4px;
+      border-radius: 50%;
+      background: #fff;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(24px); }
+
+    .stepper {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .stepper-val {
+      min-width: 74px;
+      text-align: center;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .url-box {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.96rem;
+      color: #8ab4ff;
+      word-break: break-all;
+      margin-top: 6px;
+    }
+    .status-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(46, 204, 113, 0.16);
+      color: #80e8ab;
+    }
+    .status-pill.warn { background: rgba(243, 156, 18, 0.16); color: #ffd080; }
+    .hidden { display: none !important; }
+
+    /* Built-in On-Screen Keyboard for keyboardless Pi touchscreens */
+    #osk-drawer {
+      flex-shrink: 0;
+      background: #10151e;
+      border-top: 1px solid #324159;
+      padding: 8px 10px 10px;
+      display: none;
+    }
+    #osk-drawer.visible { display: block; }
+    .osk-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    .osk-row {
+      display: flex;
+      gap: 5px;
+      margin-bottom: 5px;
+      justify-content: center;
+    }
+    .osk-row:last-child { margin-bottom: 0; }
+    .osk-key {
+      flex: 1;
+      max-width: 68px;
+      min-height: 42px;
+      border-radius: 9px;
+      border: 1px solid #2f3b50;
+      background: #1b2331;
+      color: #eef3fb;
+      font-size: 0.96rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    .osk-key:active { background: var(--accent); }
+    .osk-key.wide { flex: 1.7; max-width: 118px; background: #222c3d; }
+    .osk-key.space { flex: 3.5; max-width: 280px; }
+
+    #reboot-modal {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(7, 10, 15, 0.84);
+      backdrop-filter: blur(8px);
+    }
+    #reboot-modal.visible { display: flex; }
+    .modal-card {
+      max-width: 440px;
+      width: 100%;
+      background: var(--card);
+      border: 1px solid #35445d;
+      border-radius: 18px;
+      padding: 24px;
+      text-align: center;
+    }
+    #toast {
+      position: fixed;
+      top: 72px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #202a3b;
+      border: 1px solid #3d4f6e;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 600;
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="touch-root" class="orient-0">
+    <header class="topbar">
+      <div class="topbar-left">
+        <a class="tbtn" id="btn-back-display" href="/display">&#8249; Slideshow</a>
+        <div class="topbar-title">NixFrame Touch</div>
+      </div>
+      <div class="topbar-right">
+        <button class="tbtn" id="btn-toggle-osk" type="button">&#9000; Keys</button>
+        <button class="tbtn tbtn-primary" id="btn-touch-save" type="button">Save &amp; Apply</button>
+      </div>
+    </header>
+
+    <div class="tabs-bar">
+      <button class="tab-btn active" id="tabbtn-overview" type="button" onclick="openPane('overview')">Frame</button>
+      <button class="tab-btn" id="tabbtn-source" type="button" onclick="openPane('source')">Source</button>
+      <button class="tab-btn" id="tabbtn-display" type="button" onclick="openPane('display')">Display</button>
+      <button class="tab-btn" id="tabbtn-device" type="button" onclick="openPane('device')">Device</button>
+    </div>
+
+    <div class="scroll-area">
+      <!-- PANE 1: FRAME OVERVIEW & QUICK ACTIONS -->
+      <section class="pane active" id="pane-overview">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <div>
+              <div style="font-size:0.8rem;color:var(--muted);text-transform:uppercase;">Current Status</div>
+              <div style="font-size:1.1rem;font-weight:700;margin-top:2px;" id="ov-status-text">Loading...</div>
+            </div>
+            <span class="status-pill" id="ov-touch-pill">Touch UI</span>
+          </div>
+          <div class="grid-2">
+            <button class="tbtn" id="btn-ov-sync" type="button">&#8635; Sync Now</button>
+            <button class="tbtn" id="btn-ov-prev" type="button">&#9664; Prev Slide</button>
+            <button class="tbtn" id="btn-ov-next" type="button">Next Slide &#9654;</button>
+            <button class="tbtn" id="btn-ov-power" type="button">&#9211; Toggle Screen</button>
+          </div>
+        </div>
+
+        <div class="sec-title">Remote Web Control (Phone / PC Option)</div>
+        <div class="card">
+          <div style="font-size:0.92rem;color:var(--muted);line-height:1.45;">
+            You can also control NixFrame from any phone or computer on the same Wi-Fi/LAN:
+          </div>
+          <div id="ov-remote-urls"></div>
+          <div id="ov-pw-note" style="margin-top:10px;font-size:0.86rem;color:#ffd080;"></div>
+        </div>
+
+        <div class="sec-title">Raspberry Pi Power</div>
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700;">Restart Raspberry Pi</div>
+            <div style="font-size:0.84rem;color:var(--muted);">Reboots the Pi OS and resumes the kiosk automatically.</div>
+          </div>
+          <button class="tbtn tbtn-danger" id="btn-ov-reboot" type="button">&#8635; Reboot Pi</button>
+        </div>
+      </section>
+
+      <!-- PANE 2: SOURCE & ALBUMS -->
+      <section class="pane" id="pane-source">
+        <div class="sec-title">Photo &amp; Video Source</div>
+        <div class="card">
+          <div class="chip-grid" id="src-mode-chips">
+            <button class="chip" type="button" data-val="demo">Demo Art</button>
+            <button class="chip" type="button" data-val="nixplay">Nixplay Cloud</button>
+            <button class="chip" type="button" data-val="local">Local Folder</button>
+          </div>
+        </div>
+
+        <div class="card hidden" id="src-local-card">
+          <div class="field">
+            <label for="t-local-dir">Local Media Directory</label>
+            <input type="text" id="t-local-dir" placeholder="data/local_photos" />
+          </div>
+        </div>
+
+        <div class="card hidden" id="src-nixplay-card">
+          <div class="field">
+            <label for="t-np-email">Nixplay Email</label>
+            <input type="text" id="t-np-email" placeholder="you@example.com" />
+          </div>
+          <div class="field">
+            <label for="t-np-password">Nixplay Password</label>
+            <input type="password" id="t-np-password" placeholder="••••••••" />
+          </div>
+          <div class="field">
+            <label for="t-np-album">Album / Playlist Name or ID</label>
+            <input type="text" id="t-np-album" placeholder="Family Album" />
+          </div>
+          <div class="field">
+            <label for="t-np-cookie">Session Cookie / Token (Optional)</label>
+            <input type="password" id="t-np-cookie" placeholder="Optional fallback token" />
+          </div>
+          <button class="tbtn tbtn-primary" id="btn-t-test-np" type="button" style="width:100%;">
+            Test Nixplay Login &amp; Pick Playlist
+          </button>
+          <div id="t-np-albums" class="chip-grid hidden" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="sec-title">Sync &amp; Playback Order</div>
+        <div class="card">
+          <div class="field">
+            <label>Sync Interval</label>
+            <div class="chip-grid" id="src-interval-chips">
+              <button class="chip" type="button" data-val="60">1h</button>
+              <button class="chip" type="button" data-val="180">3h</button>
+              <button class="chip" type="button" data-val="360">6h</button>
+              <button class="chip" type="button" data-val="720">12h</button>
+              <button class="chip" type="button" data-val="1440">24h</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Items to Include</label>
+            <div class="chip-grid" id="src-max-chips">
+              <button class="chip" type="button" data-val="25">25</button>
+              <button class="chip" type="button" data-val="50">50</button>
+              <button class="chip" type="button" data-val="100">100</button>
+              <button class="chip" type="button" data-val="200">200</button>
+              <button class="chip" type="button" data-val="0">All</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Sort Order</label>
+            <div class="chip-grid" id="src-sort-chips">
+              <button class="chip" type="button" data-val="newest">Newest</button>
+              <button class="chip" type="button" data-val="oldest">Oldest</button>
+              <button class="chip" type="button" data-val="shuffle">Shuffle</button>
+              <button class="chip" type="button" data-val="album">Album</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 3: DISPLAY, ORIENTATION, VIDEO & CLOCK -->
+      <section class="pane" id="pane-display">
+        <div class="sec-title">Monitor Orientation</div>
+        <div class="card">
+          <div class="grid-2" id="orient-chips">
+            <button class="chip" type="button" data-val="0">Landscape (0&deg;)</button>
+            <button class="chip" type="button" data-val="90">Portrait (90&deg; CW)</button>
+            <button class="chip" type="button" data-val="180">Inverted (180&deg;)</button>
+            <button class="chip" type="button" data-val="270">Portrait (270&deg; CCW)</button>
+          </div>
+        </div>
+
+        <div class="sec-title">Slideshow Timing &amp; Fit</div>
+        <div class="card">
+          <div class="field">
+            <label>Photo Duration</label>
+            <div class="stepper">
+              <button class="tbtn" type="button" onclick="stepDuration(-5)">-5s</button>
+              <div class="stepper-val" id="t-dur-val">10s</div>
+              <button class="tbtn" type="button" onclick="stepDuration(5)">+5s</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Fit Mode</label>
+            <div class="chip-grid" id="fit-chips">
+              <button class="chip" type="button" data-val="blur-fill">Blur Fill</button>
+              <button class="chip" type="button" data-val="contain">Fit Entire</button>
+              <button class="chip" type="button" data-val="cover">Fill / Crop</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="t-transition">Transition Effect</label>
+            <select id="t-transition">
+              <option value="crossfade">Crossfade</option>
+              <option value="ken-burns">Ken Burns (Slow Pan &amp; Zoom)</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+              <option value="slide-up">Slide Up</option>
+              <option value="zoom-in">Zoom In</option>
+              <option value="zoom-out">Zoom Out</option>
+              <option value="blur">Blur Dissolve</option>
+              <option value="flip">3D Flip</option>
+              <option value="random">Randomize Every Slide</option>
+            </select>
+          </div>
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Show Photo Title &amp; Date</div>
+              <div class="toggle-sub">Corner caption pill</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="t-caption" /><span class="slider"></span></label>
+          </div>
+        </div>
+
+        <div class="sec-title">Video &amp; Clock</div>
+        <div class="card">
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Play Videos from Album</div>
+              <div class="toggle-sub">Plays clips to completion</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="t-videos" /><span class="slider"></span></label>
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label>Video Volume: <strong id="t-vol-label">50%</strong></label>
+            <input type="range" id="t-vol" min="0" max="100" step="5" />
+            <div class="chip-grid" style="margin-top:8px;">
+              <button class="chip" type="button" onclick="setTouchVol(0)">Mute</button>
+              <button class="chip" type="button" onclick="setTouchVol(25)">25%</button>
+              <button class="chip" type="button" onclick="setTouchVol(50)">50%</button>
+              <button class="chip" type="button" onclick="setTouchVol(100)">100%</button>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-title">Show Clock</div>
+            <label class="switch"><input type="checkbox" id="t-clock" /><span class="slider"></span></label>
+          </div>
+          <div class="toggle-row">
+            <div class="toggle-title">Show Date</div>
+            <label class="switch"><input type="checkbox" id="t-date" /><span class="slider"></span></label>
+          </div>
+          <div class="field" style="margin-top:12px;">
+            <label>Clock Placement</label>
+            <div class="chip-grid" id="clock-pos-chips">
+              <button class="chip" type="button" data-val="top-left">Top Left</button>
+              <button class="chip" type="button" data-val="top-right">Top Right</button>
+              <button class="chip" type="button" data-val="center">Center</button>
+              <button class="chip" type="button" data-val="bottom-left">Bottom Left</button>
+              <button class="chip" type="button" data-val="bottom-right">Bottom Right</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANE 4: POWER SCHEDULE, HARDWARE & REBOOT -->
+      <section class="pane" id="pane-device">
+        <div class="sec-title">Screen Schedule &amp; Power</div>
+        <div class="card">
+          <div class="toggle-row">
+            <div>
+              <div class="toggle-title">Enable Daily Schedule</div>
+              <div class="toggle-sub">Automatically turn display on and off</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="t-dp-enabled" /><span class="slider"></span></label>
+          </div>
+          <div class="grid-2" style="margin-top:12px;">
+            <div class="field">
+              <label for="t-dp-on">Screen On Time</label>
+              <input type="time" id="t-dp-on" />
+            </div>
+            <div class="field">
+              <label for="t-dp-off">Screen Off Time</label>
+              <input type="time" id="t-dp-off" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="t-dp-backend">Power Control Method</label>
+            <select id="t-dp-backend">
+              <option value="auto">Auto-detect (wlr-randr / ddcutil / cec)</option>
+              <option value="wlr-randr">Wayland HDMI (wlr-randr)</option>
+              <option value="ddcutil">Monitor DDC/CI (ddcutil)</option>
+              <option value="cec">TV HDMI-CEC (cec-client)</option>
+              <option value="software">Software Black Screen Only</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="sec-title">Raspberry Pi Telemetry</div>
+        <div class="card">
+          <div id="t-sys-info" style="font-size:0.94rem;line-height:1.65;color:#cbd6e8;">Loading hardware stats...</div>
+        </div>
+
+        <div class="sec-title">Device Controls</div>
+        <div class="card">
+          <div class="grid-2">
+            <button class="tbtn" id="btn-t-show-setup" type="button">Show First-Time Setup Screen</button>
+            <button class="tbtn tbtn-danger" id="btn-t-reboot" type="button">&#8635; Reboot Raspberry Pi</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Built-In On-Screen Keyboard -->
+    <div id="osk-drawer">
+      <div class="osk-head">
+        <span id="osk-target-label">Typing...</span>
+        <div style="display:flex;gap:8px;">
+          <button class="tbtn" style="min-height:34px;padding:4px 10px;font-size:0.82rem;" id="osk-clear" type="button">Clear</button>
+          <button class="tbtn tbtn-primary" style="min-height:34px;padding:4px 12px;font-size:0.82rem;" id="osk-done" type="button">Done</button>
+        </div>
+      </div>
+      <div id="osk-keys"></div>
+    </div>
+
+    <!-- Reboot Confirmation Modal -->
+    <div id="reboot-modal">
+      <div class="modal-card">
+        <h2 style="margin:0 0 8px;font-size:1.3rem;" id="t-reboot-title">Reboot Raspberry Pi?</h2>
+        <p style="margin:0 0 20px;color:var(--muted);line-height:1.45;" id="t-reboot-msg">
+          The frame will reboot and automatically return to your slideshow in about 30 seconds.
+        </p>
+        <div class="grid-2" id="t-reboot-actions">
+          <button class="tbtn" id="btn-t-reboot-cancel" type="button">Cancel</button>
+          <button class="tbtn tbtn-danger" id="btn-t-reboot-confirm" type="button">Confirm Reboot</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Saved</div>
+
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const keepTouchParam = qs.get("touch") === "1";
+    document.getElementById("btn-back-display").href = keepTouchParam ? "/display?touch=1" : "/display";
+
+    const $ = (id) => document.getElementById(id);
+    let currentCfg = null;
+    let currentPower = { is_on: true };
+    let activeInput = null;
+    let oskMode = "alpha";
+    let oskShift = false;
+
+    const stateValues = {
+      mode: "demo",
+      interval: 60,
+      maxPhotos: 100,
+      sortOrder: "newest",
+      orientation: "0",
+      duration: 10,
+      fitMode: "blur-fill",
+      clockPos: "top-right",
+    };
+
+    function showToast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function openPane(name) {
+      ["overview", "source", "display", "device"].forEach((p) => {
+        $("pane-" + p).classList.toggle("active", p === name);
+        $("tabbtn-" + p).classList.toggle("active", p === name);
+      });
+      if (name === "device") refreshSystemStats().catch(() => {});
+    }
+
+    function bindChipGroup(containerId, key, onPick) {
+      const container = $(containerId);
+      container.querySelectorAll(".chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const raw = btn.dataset.val;
+          stateValues[key] = typeof stateValues[key] === "number" ? Number(raw) : raw;
+          syncChipSelection(containerId, String(stateValues[key]));
+          if (onPick) onPick(stateValues[key]);
+        });
+      });
+    }
+
+    function syncChipSelection(containerId, val) {
+      $(containerId).querySelectorAll(".chip").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.val === String(val));
+      });
+    }
+
+    function stepDuration(delta) {
+      stateValues.duration = Math.max(2, Math.min(3600, stateValues.duration + delta));
+      $("t-dur-val").textContent = `${stateValues.duration}s`;
+    }
+
+    function setTouchVol(v) {
+      $("t-vol").value = String(v);
+      $("t-vol-label").textContent = v === 0 ? "Muted" : `${v}%`;
+    }
+
+    async function touchApi(url, opts = {}) {
+      let res = await fetch(url, opts);
+      if (res.status === 401) {
+        const sRes = await fetch("/api/touch/session", { method: "POST" });
+        if (sRes.ok) {
+          res = await fetch(url, opts);
+        } else {
+          location.replace("/login?next=" + encodeURIComponent(location.pathname + location.search));
+          throw new Error("Authentication required");
+        }
+      }
+      return res;
+    }
+
+    function updateSourceCards() {
+      $("src-local-card").classList.toggle("hidden", stateValues.mode !== "local");
+      $("src-nixplay-card").classList.toggle("hidden", stateValues.mode !== "nixplay");
+    }
+
+    function applyConfigToUI(cfg) {
+      currentCfg = cfg;
+      stateValues.mode = cfg.source.mode;
+      stateValues.interval = Number(cfg.source.sync_interval_minutes || 60);
+      stateValues.maxPhotos = Number(cfg.source.max_photos ?? 100);
+      stateValues.sortOrder = cfg.source.sort_order || "newest";
+      stateValues.orientation = cfg.slideshow.orientation || "0";
+      stateValues.duration = Number(cfg.slideshow.duration_seconds || 10);
+      stateValues.fitMode = cfg.slideshow.fit_mode || "blur-fill";
+      stateValues.clockPos = cfg.slideshow.clock_position || "top-right";
+
+      syncChipSelection("src-mode-chips", stateValues.mode);
+      syncChipSelection("src-interval-chips", stateValues.interval);
+      syncChipSelection("src-max-chips", stateValues.maxPhotos);
+      syncChipSelection("src-sort-chips", stateValues.sortOrder);
+      syncChipSelection("orient-chips", stateValues.orientation);
+      syncChipSelection("fit-chips", stateValues.fitMode);
+      syncChipSelection("clock-pos-chips", stateValues.clockPos);
+      updateSourceCards();
+
+      $("touch-root").className = "orient-" + stateValues.orientation;
+      $("t-local-dir").value = cfg.source.local_dir || "";
+      $("t-np-email").value = cfg.source.nixplay_email || "";
+      $("t-np-password").value = cfg.source.nixplay_password || "";
+      $("t-np-album").value = cfg.source.nixplay_album || "";
+      $("t-np-cookie").value = cfg.source.nixplay_session_cookie || "";
+
+      $("t-dur-val").textContent = `${stateValues.duration}s`;
+      $("t-transition").value = cfg.slideshow.transition || "crossfade";
+      $("t-caption").checked = Boolean(cfg.slideshow.show_caption);
+      $("t-videos").checked = cfg.slideshow.include_videos !== false;
+      setTouchVol(Number(cfg.slideshow.video_volume ?? 50));
+      $("t-clock").checked = Boolean(cfg.slideshow.show_clock);
+      $("t-date").checked = Boolean(cfg.slideshow.show_date);
+
+      $("t-dp-enabled").checked = Boolean(cfg.display_power.schedule_enabled);
+      $("t-dp-on").value = cfg.display_power.on_time || "07:00";
+      $("t-dp-off").value = cfg.display_power.off_time || "22:30";
+      $("t-dp-backend").value = cfg.display_power.backend || "auto";
+    }
+
+    function applyStatusToUI(st) {
+      if (!st) return;
+      if (st.power) currentPower = st.power;
+      const sync = st.sync || {};
+      const np = st.now_playing || {};
+      if (sync.state === "syncing") {
+        $("ov-status-text").textContent = sync.message || `Syncing (${sync.current || 0}/${sync.total || 0})...`;
+      } else if (np.state === "playing" && np.item) {
+        $("ov-status-text").textContent = `Showing: ${np.item.title || "Photo"} (${np.item.index}/${np.item.total})`;
+      } else {
+        $("ov-status-text").textContent = `${st.playlist_count ?? 0} ready • Screen ${currentPower.is_on ? "On" : "Off"}`;
+      }
+
+      const touch = st.touch || {};
+      const pill = $("ov-touch-pill");
+      if (touch.detected) {
+        pill.textContent = touch.devices && touch.devices[0] ? `Touch: ${touch.devices[0]}` : "Touch Hardware";
+        pill.className = "status-pill";
+      } else {
+        pill.textContent = "Touch Mode";
+        pill.className = "status-pill warn";
+      }
+
+      const urls = Array.isArray(st.urls) ? st.urls : [];
+      $("ov-remote-urls").innerHTML = urls.map((u) => `<div class="url-box">${u}</div>`).join("");
+      $("ov-pw-note").textContent = st.is_default_password
+        ? "Default remote password is 'nixframe' (can be changed from the Web UI)."
+        : "Remote Web UI is protected by your custom admin password.";
+    }
+
+    async function loadAll() {
+      const [cfgRes, stRes] = await Promise.all([touchApi("/api/config"), touchApi("/api/status")]);
+      applyConfigToUI(await cfgRes.json());
+      applyStatusToUI(await stRes.json());
+    }
+
+    async function saveTouchConfig(extraPatch = {}) {
+      const payload = {
+        setup_completed: true,
+        ...extraPatch,
+        source: {
+          mode: stateValues.mode,
+          sync_interval_minutes: stateValues.interval,
+          max_photos: stateValues.maxPhotos,
+          sort_order: stateValues.sortOrder,
+          local_dir: $("t-local-dir").value.trim(),
+          nixplay_email: $("t-np-email").value.trim(),
+          nixplay_password: $("t-np-password").value,
+          nixplay_session_cookie: $("t-np-cookie").value.trim(),
+          nixplay_album: $("t-np-album").value.trim(),
+        },
+        slideshow: {
+          orientation: stateValues.orientation,
+          duration_seconds: stateValues.duration,
+          fit_mode: stateValues.fitMode,
+          transition: $("t-transition").value,
+          show_caption: $("t-caption").checked,
+          include_videos: $("t-videos").checked,
+          video_volume: Number($("t-vol").value),
+          show_clock: $("t-clock").checked,
+          show_date: $("t-date").checked,
+          clock_position: stateValues.clockPos,
+        },
+        display_power: {
+          schedule_enabled: $("t-dp-enabled").checked,
+          on_time: $("t-dp-on").value,
+          off_time: $("t-dp-off").value,
+          backend: $("t-dp-backend").value,
+        },
+      };
+      const res = await touchApi("/api/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      applyConfigToUI(data.config);
+      applyStatusToUI(data.status);
+      showToast("Settings saved & applied");
+    }
+
+    async function refreshSystemStats() {
+      const res = await touchApi("/api/system?limit=10");
+      const data = await res.json();
+      const m = data.metrics || {};
+      const hw = m.hardware || {};
+      const cpu = m.cpu || {};
+      const mem = m.memory || {};
+      const st = m.storage || {};
+      const temp = cpu.temperature_c != null ? `${cpu.temperature_c}°C` : "N/A";
+      $("t-sys-info").innerHTML =
+        `<strong>Device:</strong> ${hw.model || "Unknown"} (${hw.os || ""})<br>` +
+        `<strong>CPU:</strong> ${cpu.usage_percent ?? 0}% &bull; <strong>Temp:</strong> ${temp}<br>` +
+        `<strong>Memory:</strong> ${mem.percent ?? 0}% used &bull; <strong>Disk:</strong> ${st.percent ?? 0}% used`;
+    }
+
+    /* Built-in On-Screen Keyboard */
+    const ALPHA_ROWS = [
+      ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+      ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+      ["SHIFT", "z", "x", "c", "v", "b", "n", "m", "BKSP"],
+      ["123", "@", ".", ".com", "SPACE", "-", "_", "HIDE"],
+    ];
+    const SYM_ROWS = [
+      ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+      ["!", "@", "#", "$", "%", "&", "*", "(", ")", "?"],
+      ["/", ":", ";", "-", "_", "+", "=", "'", "BKSP"],
+      ["ABC", ".", ",", ".com", "SPACE", "/", ":", "HIDE"],
+    ];
+
+    function renderOSK() {
+      const rows = oskMode === "sym" ? SYM_ROWS : ALPHA_ROWS;
+      const root = $("osk-keys");
+      root.innerHTML = "";
+      rows.forEach((row) => {
+        const div = document.createElement("div");
+        div.className = "osk-row";
+        row.forEach((key) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "osk-key";
+          if (key === "SPACE") {
+            btn.classList.add("space");
+            btn.textContent = "Space";
+          } else if (["SHIFT", "BKSP", "123", "ABC", "HIDE", ".com"].includes(key)) {
+            btn.classList.add("wide");
+            btn.textContent = key === "SHIFT" ? (oskShift ? "⇧ ON" : "⇧") : key === "BKSP" ? "⌫" : key === "HIDE" ? "Hide" : key;
+          } else {
+            btn.textContent = oskShift && oskMode === "alpha" ? key.toUpperCase() : key;
+          }
+          btn.addEventListener("mousedown", (e) => e.preventDefault());
+          btn.addEventListener("click", () => handleOSKKey(key));
+          div.appendChild(btn);
+        });
+        root.appendChild(div);
+      });
+    }
+
+    function handleOSKKey(key) {
+      if (key === "HIDE") {
+        $("osk-drawer").classList.remove("visible");
+        return;
+      }
+      if (key === "123") { oskMode = "sym"; renderOSK(); return; }
+      if (key === "ABC") { oskMode = "alpha"; renderOSK(); return; }
+      if (key === "SHIFT") { oskShift = !oskShift; renderOSK(); return; }
+      if (!activeInput) return;
+
+      const cur = activeInput.value || "";
+      if (key === "BKSP") {
+        activeInput.value = cur.slice(0, -1);
+      } else if (key === "SPACE") {
+        activeInput.value = cur + " ";
+      } else {
+        const ch = oskShift && oskMode === "alpha" ? key.toUpperCase() : key;
+        activeInput.value = cur + ch;
+        if (oskShift) { oskShift = false; renderOSK(); }
+      }
+      activeInput.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    document.querySelectorAll('input[type="text"], input[type="password"]').forEach((inp) => {
+      inp.addEventListener("focus", () => {
+        activeInput = inp;
+        const lbl = document.querySelector(`label[for="${inp.id}"]`);
+        $("osk-target-label").textContent = lbl ? lbl.textContent : "Typing";
+        $("osk-drawer").classList.add("visible");
+      });
+    });
+
+    $("btn-toggle-osk").addEventListener("click", () => {
+      $("osk-drawer").classList.toggle("visible");
+    });
+    $("osk-clear").addEventListener("click", () => {
+      if (activeInput) activeInput.value = "";
+    });
+    $("osk-done").addEventListener("click", () => {
+      $("osk-drawer").classList.remove("visible");
+    });
+
+    bindChipGroup("src-mode-chips", "mode", updateSourceCards);
+    bindChipGroup("src-interval-chips", "interval");
+    bindChipGroup("src-max-chips", "maxPhotos");
+    bindChipGroup("src-sort-chips", "sortOrder");
+    bindChipGroup("orient-chips", "orientation", (o) => {
+      $("touch-root").className = "orient-" + o;
+    });
+    bindChipGroup("fit-chips", "fitMode");
+    bindChipGroup("clock-pos-chips", "clockPos");
+
+    $("t-vol").addEventListener("input", () => setTouchVol(Number($("t-vol").value)));
+    $("btn-touch-save").addEventListener("click", () => saveTouchConfig({ setup_completed: true }));
+
+    $("btn-ov-sync").addEventListener("click", async () => {
+      await touchApi("/api/sync", { method: "POST" });
+      showToast("Sync started");
+    });
+    $("btn-ov-prev").addEventListener("click", () => touchApi("/api/display/command", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "prev" })
+    }));
+    $("btn-ov-next").addEventListener("click", () => touchApi("/api/display/command", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "next" })
+    }));
+    $("btn-ov-power").addEventListener("click", async () => {
+      const action = currentPower.is_on ? "off" : "on";
+      const res = await touchApi("/api/power", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action })
+      });
+      currentPower = await res.json();
+      showToast(`Screen ${currentPower.is_on ? "On" : "Off"}`);
+    });
+
+    $("btn-t-test-np").addEventListener("click", async () => {
+      const out = $("t-np-albums");
+      out.classList.remove("hidden");
+      out.textContent = "Testing Nixplay login...";
+      const res = await touchApi("/api/nixplay/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: $("t-np-email").value.trim(),
+          password: $("t-np-password").value,
+          session_cookie: $("t-np-cookie").value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        out.textContent = "Failed: " + (data.error || "Unknown error");
+        return;
+      }
+      const albums = data.albums || [];
+      if (albums.length === 0) {
+        out.textContent = "Signed in, but no albums were returned.";
+        return;
+      }
+      out.innerHTML = "";
+      albums.forEach((a) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip";
+        btn.textContent = `${a.name} (${a.count})`;
+        btn.onclick = () => {
+          $("t-np-album").value = a.name;
+          showToast(`Selected "${a.name}" — tap Save & Apply`);
+        };
+        out.appendChild(btn);
+      });
+    });
+
+    $("btn-t-show-setup").addEventListener("click", async () => {
+      await saveTouchConfig({ setup_completed: false });
+      location.href = $("btn-back-display").href;
+    });
+
+    function openTouchReboot() {
+      $("t-reboot-title").textContent = "Reboot Raspberry Pi?";
+      $("t-reboot-msg").textContent = "The frame will reboot and automatically return to your slideshow in about 30 seconds.";
+      $("t-reboot-actions").style.display = "grid";
+      $("reboot-modal").classList.add("visible");
+    }
+    $("btn-ov-reboot").addEventListener("click", openTouchReboot);
+    $("btn-t-reboot").addEventListener("click", openTouchReboot);
+    $("btn-t-reboot-cancel").addEventListener("click", () => $("reboot-modal").classList.remove("visible"));
+    $("btn-t-reboot-confirm").addEventListener("click", async () => {
+      $("t-reboot-actions").style.display = "none";
+      $("t-reboot-title").textContent = "Rebooting Raspberry Pi...";
+      $("t-reboot-msg").textContent = "Sending reboot command...";
+      const res = await touchApi("/api/system/reboot", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        $("t-reboot-title").textContent = "Reboot Unavailable";
+        $("t-reboot-msg").textContent = data.error || "Could not trigger host reboot.";
+        $("t-reboot-actions").style.display = "grid";
+        return;
+      }
+      $("t-reboot-msg").textContent = data.message || "Restarting now...";
+    });
+
+    renderOSK();
+    loadAll();
+  </script>
+</body>
+</html>

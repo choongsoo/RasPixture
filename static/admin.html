@@ -1086,6 +1086,7 @@
             <button class="btn" type="button" onclick="setPower('off')">Force Screen Off</button>
             <button class="btn" type="button" onclick="setPower('schedule')">Follow Schedule</button>
             <button class="btn" type="button" onclick="showSetupScreen()">Show First-Time URL Screen</button>
+            <button class="btn btn-danger" type="button" onclick="requestPiReboot()">Reboot Raspberry Pi</button>
           </div>
         </div>
 
@@ -1132,12 +1133,15 @@
         <div>
           <div style="font-size:0.95rem;font-weight:600;">Device Telemetry</div>
           <div class="row-sub" id="sys-hw-summary" style="white-space:normal;">Detecting hardware...</div>
+          <div class="row-sub" id="sys-touch-summary" style="white-space:normal;margin-top:3px;">Touch Display: Checking...</div>
         </div>
-        <div style="display:flex;align-items:center;gap:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
           <label style="display:flex;align-items:center;gap:6px;font-size:0.84rem;color:var(--muted);cursor:pointer;">
             <input type="checkbox" id="sys-autorefresh" checked /> 2s Live
           </label>
           <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
+          <a class="btn" href="/touch" target="_blank">Touch UI</a>
+          <button class="btn btn-danger" id="btn-reboot-pi" type="button">Reboot Pi</button>
         </div>
       </div>
 
@@ -1766,6 +1770,10 @@
 
       $("sys-hw-summary").textContent =
         `${hw.model || "Unknown"}  •  ${hw.os || ""} (${hw.arch || ""})  •  Python ${hw.python || ""}`;
+      const touch = m.touch || {};
+      $("sys-touch-summary").textContent = touch.detected
+        ? `Touch Display: Connected (${(touch.devices || []).join(", ") || "Hardware Touch"})`
+        : "Touch Display: Not detected (using Web UI / headless mode)";
 
       $("sys-cpu-pct").textContent = `${cpu.usage_percent ?? 0}%`;
       setBar($("sys-cpu-bar"), cpu.usage_percent);
@@ -1827,8 +1835,22 @@
       }
     }
 
+    async function requestPiReboot() {
+      if (!confirm("Reboot the Raspberry Pi now? The display will reconnect automatically in ~30 seconds.")) {
+        return;
+      }
+      const res = await apiFetch("/api/system/reboot", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        showToast(data.error || "Reboot unavailable on this host");
+        return;
+      }
+      showToast(data.message || "Rebooting Raspberry Pi...");
+    }
+
     $("sys-autorefresh").addEventListener("change", startSysPolling);
     $("btn-sys-refresh").addEventListener("click", () => refreshSystemStatus());
+    $("btn-reboot-pi").addEventListener("click", requestPiReboot);
     $("log-level-filter").addEventListener("change", () => refreshSystemStatus());
     $("btn-log-clear").addEventListener("click", async () => {
       await apiFetch("/api/logs/clear", { method: "POST" });

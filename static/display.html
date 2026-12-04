@@ -393,6 +393,174 @@
       opacity: 1;
       pointer-events: all;
     }
+
+    /* Desktop testing helper when ?touch=1 is used */
+    body.force-touch-cursor #touch-overlay,
+    body.force-touch-cursor #touch-overlay *,
+    body.force-touch-cursor #setup-touch-actions,
+    body.force-touch-cursor #setup-touch-actions *,
+    body.force-touch-cursor #touch-reboot-modal,
+    body.force-touch-cursor #touch-reboot-modal *,
+    body.force-touch-cursor #sleep-wake-card,
+    body.force-touch-cursor #sleep-wake-card * {
+      cursor: pointer !important;
+    }
+
+    /* Setup screen touch options */
+    #setup-touch-actions {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin: 18px 0 10px;
+      padding-top: 18px;
+      border-top: 1px solid #2b384f;
+    }
+    #setup-touch-actions.visible { display: flex; }
+    .touch-detect-note {
+      font-size: 0.92rem;
+      color: #7fe3a8;
+      font-weight: 600;
+    }
+    .setup-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+    }
+
+    /* Touch buttons & live slideshow overlay */
+    .touch-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 52px;
+      padding: 12px 20px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(24, 32, 46, 0.88);
+      color: #f0f5fc;
+      font-size: 1rem;
+      font-weight: 600;
+      text-decoration: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .touch-btn:active { transform: scale(0.97); }
+    .touch-btn-primary {
+      background: #4f8cff;
+      border-color: #4f8cff;
+      color: #fff;
+    }
+    .touch-btn-danger {
+      background: rgba(231, 76, 60, 0.22);
+      border-color: rgba(231, 76, 60, 0.55);
+      color: #ffb8b0;
+    }
+
+    #touch-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 35;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 24px;
+      background: linear-gradient(
+        180deg,
+        rgba(8, 11, 17, 0.78) 0%,
+        rgba(8, 11, 17, 0) 26%,
+        rgba(8, 11, 17, 0) 68%,
+        rgba(8, 11, 17, 0.84) 100%
+      );
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+    #touch-overlay.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+    .touch-top-bar,
+    .touch-bottom-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .touch-meta-pill {
+      background: rgba(16, 22, 32, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 10px 14px;
+      color: #edf2fb;
+      font-size: 0.95rem;
+      font-weight: 600;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .touch-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .touch-bottom-bar {
+      justify-content: center;
+      padding-bottom: 6px;
+    }
+
+    #touch-reboot-modal {
+      position: absolute;
+      inset: 0;
+      z-index: 60;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(6, 9, 14, 0.82);
+      backdrop-filter: blur(10px);
+    }
+    #touch-reboot-modal.visible { display: flex; }
+    .touch-modal-card {
+      max-width: 460px;
+      width: 100%;
+      background: #171d27;
+      border: 1px solid #324056;
+      border-radius: 18px;
+      padding: 26px;
+      text-align: center;
+      color: #eef3fb;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+    }
+    .touch-modal-title {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .touch-modal-sub {
+      font-size: 0.96rem;
+      color: #a9b9d1;
+      margin-bottom: 20px;
+      line-height: 1.45;
+    }
+
+    #sleep-wake-card {
+      position: absolute;
+      inset: 0;
+      z-index: 55;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    #sleep-wake-card.visible { display: flex; }
   </style>
 </head>
 <body>
@@ -440,8 +608,56 @@
       <div class="default-pw" id="setup-default-pw" style="display:none;">
         Default Admin Password: <strong>nixframe</strong> (change it in Settings)
       </div>
+      <div id="setup-touch-actions">
+        <div class="touch-detect-note" id="setup-touch-label">Touch Display Detected</div>
+        <div class="setup-btn-row">
+          <a class="touch-btn touch-btn-primary touch-settings-link" href="/touch?kiosk=1">Configure on This Screen</a>
+          <button class="touch-btn touch-btn-danger" id="btn-setup-reboot" type="button">Reboot Raspberry Pi</button>
+        </div>
+      </div>
       <div class="setup-foot">
-        Once you save your settings remotely, this screen will automatically start the slideshow.
+        Save settings directly on a touch display or remotely from a browser to start the slideshow.
+      </div>
+    </div>
+  </div>
+
+  <div id="touch-overlay">
+    <div class="touch-top-bar">
+      <div class="touch-meta-pill" id="touch-now-meta">NixFrame</div>
+      <div class="touch-actions-row">
+        <a class="touch-btn touch-btn-primary touch-settings-link" href="/touch?kiosk=1">&#9881; Settings</a>
+        <button class="touch-btn touch-btn-danger" id="btn-touch-reboot" type="button">&#8635; Reboot Pi</button>
+        <button class="touch-btn" id="btn-touch-close" type="button" aria-label="Close overlay">&#10005;</button>
+      </div>
+    </div>
+    <div class="touch-bottom-bar">
+      <button class="touch-btn" id="btn-touch-prev" type="button">&#9664; Prev</button>
+      <button class="touch-btn" id="btn-touch-pause" type="button">&#10074;&#10074; Pause</button>
+      <button class="touch-btn" id="btn-touch-next" type="button">Next &#9654;</button>
+      <button class="touch-btn" id="btn-touch-sleep" type="button">&#9790; Screen Off</button>
+    </div>
+  </div>
+
+  <div id="touch-reboot-modal">
+    <div class="touch-modal-card">
+      <div class="touch-modal-title" id="reboot-modal-title">Reboot Raspberry Pi?</div>
+      <div class="touch-modal-sub" id="reboot-modal-sub">
+        The frame will restart and automatically resume your slideshow in about 30 seconds.
+      </div>
+      <div class="setup-btn-row" id="reboot-modal-actions">
+        <button class="touch-btn" id="btn-reboot-cancel" type="button">Cancel</button>
+        <button class="touch-btn touch-btn-danger" id="btn-reboot-confirm" type="button">Confirm Reboot</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="sleep-wake-card">
+    <div class="touch-modal-card">
+      <div class="touch-modal-title">Display Asleep</div>
+      <div class="touch-modal-sub">Tap below to turn the display back on or open touch settings.</div>
+      <div class="setup-btn-row">
+        <button class="touch-btn touch-btn-primary" id="btn-wake-display" type="button">Wake Display</button>
+        <a class="touch-btn touch-settings-link" href="/touch?kiosk=1">&#9881; Settings</a>
       </div>
     </div>
   </div>
@@ -479,14 +695,31 @@
     const setupEl = document.getElementById("setup-screen");
     const setupUrlsEl = document.getElementById("setup-urls");
     const setupPwEl = document.getElementById("setup-default-pw");
+    const setupTouchEl = document.getElementById("setup-touch-actions");
+    const setupTouchLabelEl = document.getElementById("setup-touch-label");
+    const touchOverlayEl = document.getElementById("touch-overlay");
+    const touchMetaEl = document.getElementById("touch-now-meta");
+    const touchPauseBtn = document.getElementById("btn-touch-pause");
+    const rebootModalEl = document.getElementById("touch-reboot-modal");
+    const rebootTitleEl = document.getElementById("reboot-modal-title");
+    const rebootSubEl = document.getElementById("reboot-modal-sub");
+    const rebootActionsEl = document.getElementById("reboot-modal-actions");
     const sleepEl = document.getElementById("sleep-overlay");
+    const sleepWakeEl = document.getElementById("sleep-wake-card");
 
     let activeSlot = 0;
     let playlist = [];
     let currentIndex = -1;
     let timerId = null;
     let isAwake = true;
-    const isPreviewMode = new URLSearchParams(location.search).get("preview") === "1";
+    const urlParams = new URLSearchParams(location.search);
+    const isPreviewMode = urlParams.get("preview") === "1";
+    const forceTouch = urlParams.get("touch") === "1";
+    let hardwareTouch = false;
+    let touchEnabled = forceTouch;
+    let touchPaused = false;
+    let overlayTimerId = null;
+    let sleepWakeTimerId = null;
     let setupCompleted = true;
     let wsConn = null;
     let syncStatus = { state: "idle", current: 0, total: 0, percent: 0, message: "", last_error: null };
@@ -548,7 +781,80 @@
     }
     setInterval(updateClock, 1000);
 
+    function refreshTouchMode(touchInfo) {
+      if (touchInfo && typeof touchInfo.detected === "boolean") {
+        hardwareTouch = touchInfo.detected;
+      }
+      const localBrowserTouch =
+        !isPreviewMode &&
+        (location.hostname === "127.0.0.1" || location.hostname === "localhost") &&
+        (navigator.maxTouchPoints || 0) > 0;
+      touchEnabled = forceTouch || hardwareTouch || localBrowserTouch;
+      document.body.classList.toggle("force-touch-cursor", forceTouch);
+      document.querySelectorAll(".touch-settings-link").forEach((el) => {
+        el.href = forceTouch ? "/touch?kiosk=1&touch=1" : "/touch?kiosk=1";
+      });
+      setupTouchEl.classList.toggle("visible", touchEnabled);
+      if (touchInfo && Array.isArray(touchInfo.devices) && touchInfo.devices.length > 0) {
+        setupTouchLabelEl.textContent = `Touch Display Detected (${touchInfo.devices[0]})`;
+      } else if (touchEnabled) {
+        setupTouchLabelEl.textContent = "Touch Display Ready — configure locally or from another device";
+      }
+      if (!touchEnabled) {
+        hideTouchOverlay();
+      }
+    }
+
+    function updateTouchOverlayMeta() {
+      if (playlist.length > 0 && currentIndex >= 0 && playlist[currentIndex]) {
+        const cur = playlist[currentIndex];
+        const title = cur.title || "Photo";
+        touchMetaEl.textContent = `${title}  •  ${currentIndex + 1} / ${playlist.length}`;
+      } else if (syncStatus && syncStatus.state === "syncing") {
+        touchMetaEl.textContent = syncStatus.message || "Syncing album...";
+      } else {
+        touchMetaEl.textContent = "NixFrame Touch Controls";
+      }
+      touchPauseBtn.innerHTML = touchPaused ? "&#9654; Resume" : "&#10074;&#10074; Pause";
+    }
+
+    function showTouchOverlay() {
+      if (!touchEnabled || !setupCompleted || !isAwake) return;
+      updateTouchOverlayMeta();
+      touchOverlayEl.classList.add("visible");
+      resetTouchOverlayTimer();
+    }
+
+    function hideTouchOverlay() {
+      clearTimeout(overlayTimerId);
+      touchOverlayEl.classList.remove("visible");
+    }
+
+    function resetTouchOverlayTimer() {
+      clearTimeout(overlayTimerId);
+      overlayTimerId = setTimeout(() => {
+        touchOverlayEl.classList.remove("visible");
+      }, 10000);
+    }
+
+    async function ensureLocalTouchSession() {
+      await fetch("/api/touch/session", { method: "POST" });
+    }
+
+    function openRebootModal() {
+      hideTouchOverlay();
+      rebootTitleEl.textContent = "Reboot Raspberry Pi?";
+      rebootSubEl.textContent = "The frame will restart and automatically resume your slideshow in about 30 seconds.";
+      rebootActionsEl.style.display = "flex";
+      rebootModalEl.classList.add("visible");
+    }
+
     function applySetupState(state) {
+      if (state.touch) {
+        refreshTouchMode(state.touch);
+      } else {
+        refreshTouchMode(null);
+      }
       if (isPreviewMode) {
         setupCompleted = true;
       } else if (typeof state.setup_completed === "boolean") {
@@ -604,13 +910,21 @@
       if (nextAwake === isAwake) return;
       isAwake = nextAwake;
       sleepEl.classList.toggle("asleep", !isAwake);
+      if (isAwake) {
+        clearTimeout(sleepWakeTimerId);
+        sleepWakeEl.classList.remove("visible");
+      } else {
+        hideTouchOverlay();
+      }
       const activeVideo = slides[activeSlot].querySelector(".slide-video");
       const curItem = currentIndex >= 0 ? playlist[currentIndex] : null;
       if (isAwake && setupCompleted) {
-        if (curItem && curItem.media_type === "video" && activeVideo) {
-          playVideoSafely(activeVideo);
-        } else {
-          scheduleNext();
+        if (!touchPaused) {
+          if (curItem && curItem.media_type === "video" && activeVideo) {
+            playVideoSafely(activeVideo);
+          } else {
+            scheduleNext();
+          }
         }
       } else {
         clearTimeout(timerId);
@@ -897,6 +1211,9 @@
 
       activeSlot = incomingSlot;
       updateCaption(item);
+      if (touchOverlayEl.classList.contains("visible")) {
+        updateTouchOverlayMeta();
+      }
       reportNowPlaying();
       if (item.media_type !== "video") scheduleNext();
     }
@@ -913,12 +1230,20 @@
 
     function scheduleNext() {
       clearTimeout(timerId);
-      if (!setupCompleted || !isAwake || playlist.length <= 1) return;
+      if (!setupCompleted || !isAwake || touchPaused || playlist.length <= 1) return;
       const ms = Math.max(2000, (slideshow.duration_seconds || 10) * 1000);
       timerId = setTimeout(() => showNextSlide(false), ms);
     }
 
     function applyPayload(msg) {
+      if (msg.type === "system_rebooting") {
+        hideTouchOverlay();
+        rebootTitleEl.textContent = "Rebooting Raspberry Pi...";
+        rebootSubEl.textContent = msg.message || "The display will reconnect automatically once the Pi finishes restarting.";
+        rebootActionsEl.style.display = "none";
+        rebootModalEl.classList.add("visible");
+        return;
+      }
       applySetupState(msg);
       if (msg.sync) applySyncStatus(msg.sync);
       if (msg.slideshow) applySlideshowConfig(msg.slideshow);
@@ -947,6 +1272,132 @@
       else if (e.key === "ArrowLeft") showNextSlide(false, -1);
     });
 
+    // Touch / tap interaction when a touch display is detected (or ?touch=1)
+    let touchStartX = null;
+    let touchStartY = null;
+    let suppressStageTap = false;
+
+    stage.addEventListener("touchstart", (e) => {
+      if (!touchEnabled || e.touches.length !== 1) return;
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+
+    stage.addEventListener("touchend", (e) => {
+      if (!touchEnabled || touchStartX === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      touchStartX = null;
+      touchStartY = null;
+      if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4 && playlist.length > 1) {
+        suppressStageTap = true;
+        showNextSlide(false, dx < 0 ? 1 : -1);
+        setTimeout(() => { suppressStageTap = false; }, 300);
+      }
+    }, { passive: true });
+
+    function handleDisplaySurfaceTap() {
+      if (!touchEnabled || suppressStageTap || !setupCompleted || !isAwake) return;
+      if (touchOverlayEl.classList.contains("visible")) {
+        hideTouchOverlay();
+      } else {
+        showTouchOverlay();
+      }
+    }
+
+    stage.addEventListener("click", handleDisplaySurfaceTap);
+    emptyEl.addEventListener("click", handleDisplaySurfaceTap);
+
+    touchOverlayEl.addEventListener("click", (e) => {
+      if (e.target === touchOverlayEl) {
+        hideTouchOverlay();
+      } else {
+        resetTouchOverlayTimer();
+      }
+    });
+
+    document.getElementById("btn-touch-close").addEventListener("click", () => hideTouchOverlay());
+    document.getElementById("btn-touch-prev").addEventListener("click", () => {
+      resetTouchOverlayTimer();
+      showNextSlide(false, -1);
+    });
+    document.getElementById("btn-touch-next").addEventListener("click", () => {
+      resetTouchOverlayTimer();
+      showNextSlide(false, 1);
+    });
+    touchPauseBtn.addEventListener("click", () => {
+      resetTouchOverlayTimer();
+      touchPaused = !touchPaused;
+      const activeVideo = slides[activeSlot].querySelector(".slide-video");
+      const curItem = currentIndex >= 0 ? playlist[currentIndex] : null;
+      if (touchPaused) {
+        clearTimeout(timerId);
+        if (activeVideo && curItem && curItem.media_type === "video") activeVideo.pause();
+      } else {
+        if (activeVideo && curItem && curItem.media_type === "video") playVideoSafely(activeVideo);
+        else scheduleNext();
+      }
+      updateTouchOverlayMeta();
+    });
+    document.getElementById("btn-touch-sleep").addEventListener("click", async () => {
+      hideTouchOverlay();
+      try {
+        await ensureLocalTouchSession();
+        await fetch("/api/power", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "off" }),
+        });
+      } catch (_) {}
+    });
+
+    sleepEl.addEventListener("click", () => {
+      if (!touchEnabled || isAwake) return;
+      sleepWakeEl.classList.add("visible");
+      clearTimeout(sleepWakeTimerId);
+      sleepWakeTimerId = setTimeout(() => sleepWakeEl.classList.remove("visible"), 6000);
+    });
+    document.getElementById("btn-wake-display").addEventListener("click", async () => {
+      clearTimeout(sleepWakeTimerId);
+      sleepWakeEl.classList.remove("visible");
+      try {
+        await ensureLocalTouchSession();
+        await fetch("/api/power", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "on" }),
+        });
+      } catch (_) {}
+    });
+
+    document.getElementById("btn-setup-reboot").addEventListener("click", openRebootModal);
+    document.getElementById("btn-touch-reboot").addEventListener("click", openRebootModal);
+    document.getElementById("btn-reboot-cancel").addEventListener("click", () => {
+      rebootModalEl.classList.remove("visible");
+    });
+    document.getElementById("btn-reboot-confirm").addEventListener("click", async () => {
+      rebootActionsEl.style.display = "none";
+      rebootTitleEl.textContent = "Rebooting Raspberry Pi...";
+      rebootSubEl.textContent = "Sending reboot command...";
+      try {
+        await ensureLocalTouchSession();
+        const res = await fetch("/api/system/reboot", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) {
+          rebootTitleEl.textContent = "Reboot Unavailable";
+          rebootSubEl.textContent = data.error || "Could not trigger host reboot.";
+          rebootActionsEl.style.display = "flex";
+          return;
+        }
+        rebootSubEl.textContent = data.message || "The display will reconnect automatically once the Pi restarts.";
+      } catch (err) {
+        rebootTitleEl.textContent = "Reboot Failed";
+        rebootSubEl.textContent = "Unable to authorize reboot from this browser.";
+        rebootActionsEl.style.display = "flex";
+      }
+    });
+
+    refreshTouchMode(null);
     connectWebSocket();
   </script>
 </body>

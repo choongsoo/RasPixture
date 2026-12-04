@@ -62,6 +62,109 @@ class RingBufferLogHandler(logging.Handler):
             self._records.clear()
 
 
+_TOUCH_NAME_HINTS = (
+    "touchscreen",
+    "touch screen",
+    "ft5406",
+    "edt-ft5",
+    "goodix",
+    "ilitek",
+    "ads7846",
+    "egalax",
+    "waveshare",
+    "raspberrypi-ts",
+)
+
+
+def _last_hex_word(raw: str) -> int:
+    parts = raw.strip().split()
+    if not parts:
+        return 0
+    try:
+        return int(parts[-1], 16)
+    except ValueError:
+        return 0
+
+
+def detect_touch_display(sys_input_dir: Path | None = None) -> dict[str, Any]:
+    """Detect whether a direct touch screen input device is connected on Linux/Pi."""
+    forced = os.environ.get("NIXFRAME_FORCE_TOUCH", "").strip().lower()
+    if forced in ("1", "true", "yes"):
+        return {"detected": True, "devices": ["Simulated Touch Display"]}
+
+    if sys_input_dir is None:
+        if platform.system() != "Linux":
+            return {"detected": False, "devices": []}
+        sys_input_dir = Path("/sys/class/input")
+
+    if not sys_input_dir.exists():
+        return {"detected": False, "devices": []}
+
+    devices: list[str] = []
+    seen: set[str] = set()
+    for entry in sorted(sys_input_dir.iterdir()):
+        if not entry.name.startswith("input"):
+            continue
+        cap_dir = entry / "capabilities"
+        if not cap_dir.is_dir():
+            continue
+        try:
+            name = (entry / "name").read_text(encoding="utf-8", errors="ignore").strip()
+            ev_mask = _last_hex_word((cap_dir / "ev").read_text(encoding="utf-8", errors="ignore"))
+            prop_mask = _last_hex_word((cap_dir / "prop").read_text(encoding="utf-8", errors="ignore"))
+        except OSError:
+            continue
+
+        has_abs = (ev_mask & 0x08) != 0  # EV_ABS
+        is_direct = (prop_mask & 0x02) != 0  # INPUT_PROP_DIRECT
+        low_name = name.lower()
+        name_is_touch = (
+            any(hint in low_name for hint in _TOUCH_NAME_HINTS)
+            or ("touch" in low_name and "touchpad" not in low_name and "trackpad" not in low_name)
+        )
+        if has_abs and (is_direct or name_is_touch):
+            label = name or entry.name
+            if label not in seen:
+                seen.add(label)
+                devices.append(label)
+
+    return {"detected": len(devices) > 0, "devices": devices}
+
+
+def trigger_host_reboot() -> tuple[bool, str]:
+    """Initiate a host OS reboot cleanly on Linux/Raspberry Pi."""
+    if platform.system() != "Linux":
+        return (False, "Host reboot is only available when running on Raspberry Pi / Linux.")
+
+    candidates: list[list[str]] = []
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        if shutil.which("systemctl"):
+            candidates.append(["systemctl", "reboot"])
+        if shutil.which("reboot"):
+            candidates.append(["reboot"])
+    else:
+        if shutil.which("sudo"):
+            if shutil.which("systemctl"):
+                candidates.append(["sudo", "-n", "systemctl", "reboot"])
+            if shutil.which("reboot"):
+                candidates.append(["sudo", "-n", "reboot"])
+        if shutil.which("systemctl"):
+            candidates.append(["systemctl", "reboot"])
+
+    errors: list[str] = []
+    for cmd in candidates:
+        try:
+            res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+            if res.returncode == 0:
+                return (True, "Rebooting Raspberry Pi...")
+            err = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+            errors.append(f"{' '.join(cmd)}: {err}")
+        except Exception as exc:
+            errors.append(f"{' '.join(cmd)}: {exc}")
+
+    return (False, "; ".join(errors) or "No reboot command available.")
+
+
 class SystemMonitor:
     """Collects CPU, RAM, temperature, storage, and uptime metrics (Linux/Pi + macOS)."""
 
@@ -70,6 +173,9 @@ class SystemMonitor:
         self.started_at = time.time()
         self._prev_cpu: tuple[int, int] | None = None
         self._lock = threading.Lock()
+
+    def detect_touch_display(self) -> dict[str, Any]:
+        return detect_touch_display()
 
     def snapshot(self, lan_urls: list[str] | None = None) -> dict[str, Any]:
         sys_name = platform.system()
@@ -124,6 +230,7 @@ class SystemMonitor:
             "network": {
                 "urls": lan_urls or [],
             },
+            "touch": self.detect_touch_display(),
         }
 
     def _load_avg(self) -> tuple[float, float, float]:

@@ -85,7 +85,9 @@
         body: JSON.stringify({ password: document.getElementById("pw").value }),
       });
       if (res.ok) {
-        location.href = "/";
+        const nextUrl = new URLSearchParams(location.search).get("next") || "/";
+        const safeNext = nextUrl.startsWith("/") && !nextUrl.startsWith("//") ? nextUrl : "/";
+        location.href = safeNext;
         return;
       }
       const data = await res.json().catch(() => ({}));
