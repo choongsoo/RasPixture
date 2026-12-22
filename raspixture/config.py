@@ -120,7 +120,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
     },
     "updater": {
-        "repo": "",  # "owner/repo" or GitHub URL (auto-detected from git remote origin if empty)
+        "repo": "choongsoo/RasPixture",  # "owner/repo" or GitHub URL (auto-detected from git remote origin if empty)
         "channel": "branch",  # "branch" | "releases"
         "branch": "main",
         "auto_check": True,

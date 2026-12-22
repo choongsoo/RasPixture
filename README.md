@@ -57,7 +57,7 @@ Connect over SSH and clone from GitHub:
 ```bash
 ssh pi@<hostname>.local
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/<owner>/<repo>.git ~/raspixture
+git clone https://github.com/choongsoo/RasPixture.git ~/raspixture
 cd ~/raspixture
 ```
 *(Or copy a local folder over with `rsync -av --exclude data --exclude .venv --exclude __pycache__ ./ pi@<hostname>.local:~/raspixture/`.)*
@@ -85,8 +85,8 @@ sudo reboot
 ### Option 2: Run Locally on Mac or Linux (Testing / Development)
 
 ```bash
-git clone https://github.com/<owner>/<repo>.git
-cd raspixture
+git clone https://github.com/choongsoo/RasPixture.git
+cd RasPixture
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt

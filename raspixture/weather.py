@@ -15,7 +15,7 @@ import requests
 
 logger = logging.getLogger("raspixture.weather")
 
-USER_AGENT = "RasPixture/1.0 (Raspberry Pi Photo Frame; +https://github.com/raspixture)"
+USER_AGENT = "RasPixture/1.0 (Raspberry Pi Photo Frame; +https://github.com/choongsoo/RasPixture)"
 
 PROVIDER_LABELS = {
     "open-meteo": "Open-Meteo",

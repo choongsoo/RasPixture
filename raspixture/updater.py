@@ -22,10 +22,10 @@ from . import __version__
 logger = logging.getLogger("raspixture.updater")
 
 GITHUB_API_BASE = "https://api.github.com"
-USER_AGENT = f"RasPixture/{__version__} (+https://github.com)"
+USER_AGENT = f"RasPixture/{__version__} (+https://github.com/choongsoo/RasPixture)"
 
 # Code paths managed by the updater (data/, .venv/, and .git/ are NEVER touched)
-MANAGED_FILES = ("main.py", "requirements.txt", "README.md", ".gitignore")
+MANAGED_FILES = ("main.py", "requirements.txt", "README.md", "LICENSE", ".gitignore")
 MANAGED_DIRS = ("raspixture", "static", "deploy", "tests")
 PRESERVED_RELATIVE_PATHS = {
     "deploy/launch_kiosk.sh",
