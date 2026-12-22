@@ -1,4 +1,4 @@
-"""Unit and integration tests for NixFrame prototype."""
+"""Unit and integration tests for RasPixture."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from aiohttp.test_utils import make_mocked_request
 from PIL import Image
 
-from nixframe.auth import (
+from raspixture.auth import (
     DEFAULT_ADMIN_PASSWORD,
     SESSION_COOKIE_NAME,
     SESSION_TTL_SECONDS,
@@ -23,15 +23,24 @@ from nixframe.auth import (
     verify_password,
     verify_session_token,
 )
-from nixframe.cache import CachedPhotoInput, PhotoCache
-from nixframe.config import ConfigStore
-from nixframe.holidays import HolidayService, compute_offline_country_holidays, compute_religious_holidays
-from nixframe.power import is_schedule_active
-from nixframe.server import NixFrameApp, auth_middleware
-from nixframe.sync import NixplayClient, NixplaySource, _effective_target_size
-from nixframe.system_info import RingBufferLogHandler, SystemMonitor, build_display_info, detect_display_info, detect_touch_display
-from nixframe.updater import UpdateManager, is_newer_version, normalize_github_repo
-from nixframe.weather import WeatherService, classify_us_aqi, map_metno_symbol, map_wmo_code
+from raspixture.cache import CachedPhotoInput, PhotoCache
+from raspixture.config import ConfigStore
+from raspixture.holidays import HolidayService, compute_offline_country_holidays, compute_religious_holidays
+from raspixture.power import is_schedule_active
+from raspixture.server import RasPixtureApp, auth_middleware
+from raspixture.sync import (
+    ApplePhotosClient,
+    ApplePhotosSource,
+    GooglePhotosClient,
+    GooglePhotosSource,
+    NixplayClient,
+    NixplaySource,
+    _effective_target_size,
+    extract_icloud_shared_token,
+)
+from raspixture.system_info import RingBufferLogHandler, SystemMonitor, build_display_info, detect_display_info, detect_touch_display
+from raspixture.updater import UpdateManager, is_newer_version, normalize_github_repo
+from raspixture.weather import WeatherService, classify_us_aqi, map_metno_symbol, map_wmo_code
 
 
 def _make_jpeg(width: int, height: int, color: tuple[int, int, int] = (80, 140, 200)) -> bytes:
@@ -155,7 +164,7 @@ class ConfigTests(unittest.TestCase):
             store.update(
                 {
                     "updater": {
-                        "repo": "  owner/nixframe  ",
+                        "repo": "  owner/raspixture  ",
                         "channel": "releases",
                         "branch": "../bad",
                         "auto_check": True,
@@ -166,12 +175,20 @@ class ConfigTests(unittest.TestCase):
                 }
             )
             upd = store.get()["updater"]
-            self.assertEqual(upd["repo"], "owner/nixframe")
+            self.assertEqual(upd["repo"], "owner/raspixture")
             self.assertEqual(upd["channel"], "releases")
             self.assertEqual(upd["branch"], "main")
             self.assertEqual(upd["check_interval_hours"], 168)
             self.assertTrue(upd["auto_update"])
             self.assertTrue(upd["auto_update_window_only"])
+
+            # Single exclusive source mode supports google_photos and apple_photos
+            store.update({"source": {"mode": "google_photos", "google_photos_url": "https://photos.app.goo.gl/abc123"}})
+            self.assertEqual(store.get()["source"]["mode"], "google_photos")
+            self.assertEqual(store.get()["source"]["google_photos_url"], "https://photos.app.goo.gl/abc123")
+            store.update({"source": {"mode": "apple_photos", "apple_photos_url": "https://www.icloud.com/sharedalbum/#B0z123456789"}})
+            self.assertEqual(store.get()["source"]["mode"], "apple_photos")
+            self.assertEqual(store.get()["source"]["apple_photos_url"], "https://www.icloud.com/sharedalbum/#B0z123456789")
 
 
 class CacheTests(unittest.TestCase):
@@ -252,7 +269,7 @@ class SystemMonitorTests(unittest.TestCase):
         import logging
 
         handler = RingBufferLogHandler(maxlen=5)
-        test_logger = logging.getLogger("nixframe.test_ring")
+        test_logger = logging.getLogger("raspixture.test_ring")
         test_logger.setLevel(logging.INFO)
         test_logger.addHandler(handler)
         try:
@@ -272,12 +289,12 @@ class SystemMonitorTests(unittest.TestCase):
             test_logger.removeHandler(handler)
 
         with tempfile.TemporaryDirectory() as tmp:
-            snap = SystemMonitor(Path(tmp)).snapshot(["http://nixframe.local:8420"])
+            snap = SystemMonitor(Path(tmp)).snapshot(["http://raspixture.local:8420"])
             self.assertIn("hardware", snap)
             self.assertGreaterEqual(snap["hardware"]["cores"], 1)
             self.assertIn("usage_percent", snap["cpu"])
             self.assertGreater(snap["storage"]["total_bytes"], 0)
-            self.assertEqual(snap["network"]["urls"], ["http://nixframe.local:8420"])
+            self.assertEqual(snap["network"]["urls"], ["http://raspixture.local:8420"])
             self.assertIn("display", snap)
 
         # Display aspect ratio detection & reduction
@@ -319,7 +336,7 @@ class NixplayClientTests(unittest.TestCase):
         from unittest.mock import MagicMock
 
         handler = RingBufferLogHandler(maxlen=50)
-        sync_logger = logging.getLogger("nixframe.sync")
+        sync_logger = logging.getLogger("raspixture.sync")
         sync_logger.setLevel(logging.INFO)
         sync_logger.addHandler(handler)
         try:
@@ -376,7 +393,7 @@ class NixplayClientTests(unittest.TestCase):
             # S3 presigned download uses clean requests.get without session Authorization header
             from unittest.mock import patch
 
-            with patch("nixframe.sync.requests.get") as mock_clean_get:
+            with patch("raspixture.sync.requests.get") as mock_clean_get:
                 mock_clean_get.return_value = MagicMock(status_code=200, headers={}, content=b"jpeg-bytes")
                 raw = client2.download_photo("https://nixplay-prod-original.s3.us-west-2.amazonaws.com/x.jpg?AWSAccessKeyId=1")
                 self.assertEqual(raw, b"jpeg-bytes")
@@ -421,7 +438,7 @@ class NixplayClientTests(unittest.TestCase):
             # Rate limiting calls sleep_fn with configured request_delay
             sleeps: list[float] = []
             rl_client = NixplayClient(session=mock_session, request_delay=2.5, sleep_fn=sleeps.append)
-            with patch("nixframe.sync.requests.get") as mock_clean_get:
+            with patch("raspixture.sync.requests.get") as mock_clean_get:
                 mock_clean_get.return_value = MagicMock(status_code=200, headers={}, content=b"a")
                 rl_client.download_photo("https://cdn.example/1.jpg")
                 rl_client.download_photo("https://cdn.example/2.jpg")
@@ -429,7 +446,7 @@ class NixplayClientTests(unittest.TestCase):
             self.assertGreater(sleeps[0], 2.0)
 
             # NixplaySource.sync fails fast on first download error without requesting photo #2
-            with tempfile.TemporaryDirectory() as tmp, patch("nixframe.sync.NixplayClient") as mock_cls:
+            with tempfile.TemporaryDirectory() as tmp, patch("raspixture.sync.NixplayClient") as mock_cls:
                 inst = mock_cls.return_value
                 inst.list_albums.return_value = [{"id": "1", "name": "Album", "count": 2, "hint_urls": []}]
                 inst.list_album_photos.return_value = [
@@ -724,9 +741,9 @@ class UpdaterTests(unittest.TestCase):
         return buf.getvalue()
 
     def test_repo_normalization_and_semver(self) -> None:
-        self.assertEqual(normalize_github_repo("alice/nixframe"), "alice/nixframe")
-        self.assertEqual(normalize_github_repo("https://github.com/alice/nixframe.git"), "alice/nixframe")
-        self.assertEqual(normalize_github_repo("git@github.com:alice/nixframe.git"), "alice/nixframe")
+        self.assertEqual(normalize_github_repo("alice/raspixture"), "alice/raspixture")
+        self.assertEqual(normalize_github_repo("https://github.com/alice/raspixture.git"), "alice/raspixture")
+        self.assertEqual(normalize_github_repo("git@github.com:alice/raspixture.git"), "alice/raspixture")
         self.assertEqual(normalize_github_repo("not-a-repo"), "")
 
         self.assertTrue(is_newer_version("v1.10.0", "v1.2.0"))
@@ -739,36 +756,36 @@ class UpdaterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp) / "app"
             data_dir = base / "data"
-            (base / "nixframe").mkdir(parents=True)
+            (base / "raspixture").mkdir(parents=True)
             (base / "static").mkdir(parents=True)
             (base / "deploy").mkdir(parents=True)
             data_dir.mkdir(parents=True)
 
             (base / "main.py").write_text("# old main\n", encoding="utf-8")
             (base / "requirements.txt").write_text("aiohttp>=3.9,<4\n", encoding="utf-8")
-            (base / "nixframe" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
-            (base / "nixframe" / "server.py").write_text("VERSION = 'old'\n", encoding="utf-8")
+            (base / "raspixture" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+            (base / "raspixture" / "server.py").write_text("VERSION = 'old'\n", encoding="utf-8")
             (base / "static" / "admin.html").write_text("<html>old</html>", encoding="utf-8")
             (base / "deploy" / "launch_kiosk.sh").write_text("#!/bin/bash\necho custom-kiosk\n", encoding="utf-8")
             (data_dir / "config.json").write_text('{"keep": true}', encoding="utf-8")
 
             good_tar = self._build_tar_bytes(
                 {
-                    "alice-nixframe-abc1234/main.py": b"# new main\n",
-                    "alice-nixframe-abc1234/requirements.txt": b"aiohttp>=3.9,<4\n",
-                    "alice-nixframe-abc1234/nixframe/__init__.py": b'__version__ = "1.1.0"\n',
-                    "alice-nixframe-abc1234/nixframe/server.py": b"VERSION = 'new'\n",
-                    "alice-nixframe-abc1234/static/admin.html": b"<html>new</html>",
-                    "alice-nixframe-abc1234/deploy/setup_pi.sh": b"#!/bin/bash\n",
+                    "alice-raspixture-abc1234/main.py": b"# new main\n",
+                    "alice-raspixture-abc1234/requirements.txt": b"aiohttp>=3.9,<4\n",
+                    "alice-raspixture-abc1234/raspixture/__init__.py": b'__version__ = "1.1.0"\n',
+                    "alice-raspixture-abc1234/raspixture/server.py": b"VERSION = 'new'\n",
+                    "alice-raspixture-abc1234/static/admin.html": b"<html>new</html>",
+                    "alice-raspixture-abc1234/deploy/setup_pi.sh": b"#!/bin/bash\n",
                 }
             )
             bad_tar = self._build_tar_bytes(
                 {
-                    "alice-nixframe-bad9999/main.py": b"# broken\n",
-                    "alice-nixframe-bad9999/requirements.txt": b"aiohttp>=3.9,<4\n",
-                    "alice-nixframe-bad9999/nixframe/__init__.py": b"",
-                    "alice-nixframe-bad9999/nixframe/server.py": b"raise RuntimeError('broken import')\n",
-                    "alice-nixframe-bad9999/static/admin.html": b"<html>broken</html>",
+                    "alice-raspixture-bad9999/main.py": b"# broken\n",
+                    "alice-raspixture-bad9999/requirements.txt": b"aiohttp>=3.9,<4\n",
+                    "alice-raspixture-bad9999/raspixture/__init__.py": b"",
+                    "alice-raspixture-bad9999/raspixture/server.py": b"raise RuntimeError('broken import')\n",
+                    "alice-raspixture-bad9999/static/admin.html": b"<html>broken</html>",
                 }
             )
             traversal_tar = self._build_tar_bytes({"../escape.txt": b"nope"})
@@ -782,7 +799,7 @@ class UpdaterTests(unittest.TestCase):
                 if "/commits/main" in url:
                     resp.json.return_value = {
                         "sha": "abc1234567890abcdef1234567890abcdef12345",
-                        "html_url": "https://github.com/alice/nixframe/commit/abc1234",
+                        "html_url": "https://github.com/alice/raspixture/commit/abc1234",
                         "commit": {
                             "message": "Add awesome feature\nMore details",
                             "committer": {"date": "2026-12-22T10:00:00Z"},
@@ -794,8 +811,8 @@ class UpdaterTests(unittest.TestCase):
                         "name": "v1.2.0 Release",
                         "body": "- Feature A\n- Fix B",
                         "published_at": "2026-12-22T10:00:00Z",
-                        "html_url": "https://github.com/alice/nixframe/releases/tag/v1.2.0",
-                        "tarball_url": "https://api.github.com/repos/alice/nixframe/tarball/v1.2.0",
+                        "html_url": "https://github.com/alice/raspixture/releases/tag/v1.2.0",
+                        "tarball_url": "https://api.github.com/repos/alice/raspixture/tarball/v1.2.0",
                     }
                 elif "/tarball/" in url:
                     resp.iter_content.return_value = [active_tar["bytes"]]
@@ -805,41 +822,200 @@ class UpdaterTests(unittest.TestCase):
             mgr = UpdateManager(base, data_dir, session=mock_session)
 
             # Branch channel check
-            chk = mgr.check({"repo": "alice/nixframe", "channel": "branch", "branch": "main"})
+            chk = mgr.check({"repo": "alice/raspixture", "channel": "branch", "branch": "main"})
             self.assertTrue(chk["update_available"])
             self.assertEqual(chk["latest"]["commit_short"], "abc1234")
             self.assertEqual(chk["latest"]["title"], "Add awesome feature")
 
             # Releases channel check
-            rel_chk = mgr.check({"repo": "alice/nixframe", "channel": "releases", "branch": "main"})
+            rel_chk = mgr.check({"repo": "alice/raspixture", "channel": "releases", "branch": "main"})
             self.assertTrue(rel_chk["update_available"])
             self.assertEqual(rel_chk["latest"]["tag"], "v1.2.0")
 
             # Install succeeds, preserves data/config.json and deploy/launch_kiosk.sh, writes version.json
             inst = mgr.install(
-                {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                {"repo": "alice/raspixture", "channel": "branch", "branch": "main"},
                 run_pip=False,
                 run_smoke_check=True,
             )
             self.assertTrue(inst["ok"])
-            self.assertEqual((base / "nixframe" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
+            self.assertEqual((base / "raspixture" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
             self.assertEqual((data_dir / "config.json").read_text(encoding="utf-8"), '{"keep": true}')
             self.assertIn("custom-kiosk", (base / "deploy" / "launch_kiosk.sh").read_text(encoding="utf-8"))
             self.assertTrue((data_dir / "version.json").is_file())
-            self.assertFalse(mgr.check({"repo": "alice/nixframe", "channel": "branch", "branch": "main"})["update_available"])
+            self.assertFalse(mgr.check({"repo": "alice/raspixture", "channel": "branch", "branch": "main"})["update_available"])
 
             # Path traversal archive is rejected without modifying code
             active_tar["bytes"] = traversal_tar
             with self.assertRaises(RuntimeError) as trav_ctx:
-                mgr.install({"repo": "alice/nixframe", "channel": "releases"}, run_pip=False, run_smoke_check=True)
+                mgr.install({"repo": "alice/raspixture", "channel": "releases"}, run_pip=False, run_smoke_check=True)
             self.assertIn("Unsafe path", str(trav_ctx.exception))
 
             # Broken code fails smoke check and automatically rolls back to previous working code
             active_tar["bytes"] = bad_tar
             with self.assertRaises(RuntimeError) as bad_ctx:
-                mgr.install({"repo": "alice/nixframe", "channel": "releases"}, run_pip=False, run_smoke_check=True)
+                mgr.install({"repo": "alice/raspixture", "channel": "releases"}, run_pip=False, run_smoke_check=True)
             self.assertIn("health check failed", str(bad_ctx.exception))
-            self.assertEqual((base / "nixframe" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
+            self.assertEqual((base / "raspixture" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
+
+
+class GoogleAndAppleSourcesTests(unittest.TestCase):
+    def test_google_photos_client_and_sync(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        # Rejects non-Google URLs
+        with self.assertRaises(ValueError):
+            GooglePhotosClient(request_delay=0).list_album_items("https://example.com/album")
+
+        jpg_bytes = _make_jpeg(800, 600, (90, 150, 210))
+        mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+        af_payload = json.dumps(
+            [
+                None,
+                [
+                    [
+                        "AF1QipPhotoItemId00001",
+                        ["https://lh3.googleusercontent.com/pw/photo-one", 1920, 1080],
+                        1766000000000,
+                    ],
+                    [
+                        "AF1QipVideoItemId00002",
+                        ["https://lh3.googleusercontent.com/pw/video-two", 1280, 720, None, None, None, None, None, None, None, None, {"76647426": [15000]}],
+                        1766100000000,
+                    ],
+                ],
+            ]
+        )
+        fake_html = (
+            '<html><head><meta property="og:title" content="Family Trip - Google Photos"></head>'
+            f'<body><script>AF_initDataCallback({{key: "ds:1", hash: "1", data:{af_payload}, sideChannel: {{}}}});</script></body></html>'
+        )
+
+        mock_session = MagicMock()
+        mock_session.headers = {}
+
+        def _fake_get(url, allow_redirects=True, timeout=25):
+            if "photos.app.goo.gl" in url:
+                return MagicMock(status_code=200, url="https://photos.google.com/share/abc", text=fake_html, headers={"Content-Type": "text/html"})
+            if "=m22" in url:
+                return MagicMock(status_code=200, content=mp4_bytes, headers={"Content-Type": "video/mp4"})
+            return MagicMock(status_code=200, content=jpg_bytes, headers={"Content-Type": "image/jpeg"})
+
+        mock_session.get.side_effect = _fake_get
+        client = GooglePhotosClient(session=mock_session, request_delay=0)
+        info = client.list_album_items("https://photos.app.goo.gl/TestAlbum123")
+        self.assertEqual(info["album_title"], "Family Trip")
+        self.assertEqual(len(info["items"]), 2)
+        self.assertEqual(info["items"][0]["media_type"], "image")
+        self.assertEqual(info["items"][1]["media_type"], "video")
+
+        with tempfile.TemporaryDirectory() as tmp, patch("raspixture.sync.GooglePhotosClient", return_value=client):
+            cache = PhotoCache(Path(tmp) / "index.db", Path(tmp) / "cache")
+            res = GooglePhotosSource("https://photos.app.goo.gl/TestAlbum123").sync(
+                cache,
+                {
+                    "source": {"google_photos_url": "https://photos.app.goo.gl/TestAlbum123", "max_photos": 100, "request_delay_seconds": 0},
+                    "slideshow": {"include_videos": True},
+                    "cache": {"target_width": 800, "target_height": 600, "jpeg_quality": 85},
+                },
+            )
+            self.assertEqual(res["source"], "google_photos")
+            self.assertEqual(res["album"], "Family Trip")
+            self.assertEqual(res["added"], 2)
+            pl = cache.get_playlist("google_photos", max_photos=10, sort_order="newest", include_videos=True)
+            self.assertEqual(len(pl), 2)
+            self.assertEqual(pl[0]["media_type"], "video")
+            self.assertEqual(pl[1]["media_type"], "image")
+
+    def test_apple_photos_client_redirect_and_sync(self) -> None:
+        from unittest.mock import MagicMock, patch
+
+        self.assertEqual(extract_icloud_shared_token("https://www.icloud.com/sharedalbum/#B0z5qAGN1J12345"), "B0z5qAGN1J12345")
+        self.assertEqual(extract_icloud_shared_token("B0z5qAGN1J12345"), "B0z5qAGN1J12345")
+        with self.assertRaises(ValueError):
+            extract_icloud_shared_token("https://example.com/#B0z5qAGN1J12345")
+
+        jpg_bytes = _make_jpeg(800, 600, (210, 120, 80))
+        mp4_bytes = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom"
+        mock_session = MagicMock()
+        mock_session.headers = {}
+        post_calls: list[str] = []
+
+        def _fake_post(url, json=None, headers=None, timeout=25):
+            post_calls.append(url)
+            if "webstream" in url and len(post_calls) == 1:
+                return MagicMock(status_code=330, headers={"X-Apple-MMe-Host": "p42-sharedstreams.icloud.com"})
+            if "webstream" in url:
+                return MagicMock(
+                    status_code=200,
+                    headers={},
+                    json=lambda: {
+                        "streamName": "Summer Vacation",
+                        "photos": [
+                            {
+                                "photoGuid": "guid-photo-1",
+                                "caption": "Beach Day",
+                                "dateCreated": "2026-07-01T12:00:00Z",
+                                "derivatives": {
+                                    "small": {"checksum": "chk-small", "width": 320, "height": 240, "fileSize": 1000},
+                                    "large": {"checksum": "chk-large", "width": 1920, "height": 1080, "fileSize": 90000},
+                                },
+                            },
+                            {
+                                "photoGuid": "guid-video-2",
+                                "caption": "Waves Clip",
+                                "dateCreated": "2026-07-02T12:00:00Z",
+                                "mediaAssetType": "video",
+                                "derivatives": {
+                                    "720p": {"checksum": "chk-vid-720", "width": 1280, "height": 720, "fileSize": 500000},
+                                    "PosterFrame": {"checksum": "chk-poster", "width": 1280, "height": 720, "fileSize": 50000},
+                                },
+                            },
+                        ],
+                    },
+                )
+            return MagicMock(
+                status_code=200,
+                headers={},
+                json=lambda: {
+                    "items": {
+                        "chk-large": {"url_location": "cvws.icloud-content.com", "url_path": "/p/photo1.jpg"},
+                        "chk-vid-720": {"url_location": "cvws.icloud-content.com", "url_path": "/p/clip2.mp4"},
+                    }
+                },
+            )
+
+        mock_session.post.side_effect = _fake_post
+        mock_session.get.side_effect = lambda url, timeout=30: MagicMock(
+            status_code=200,
+            content=mp4_bytes if url.endswith(".mp4") else jpg_bytes,
+        )
+
+        client = ApplePhotosClient(session=mock_session, request_delay=0)
+        info = client.list_album_items("https://www.icloud.com/sharedalbum/#B0z5qAGN1J12345")
+        self.assertEqual(info["album_title"], "Summer Vacation")
+        self.assertTrue(any("p42-sharedstreams.icloud.com" in u for u in post_calls))
+        self.assertEqual(len(info["items"]), 2)
+
+        with tempfile.TemporaryDirectory() as tmp, patch("raspixture.sync.ApplePhotosClient", return_value=client):
+            cache = PhotoCache(Path(tmp) / "index.db", Path(tmp) / "cache")
+            res = ApplePhotosSource("https://www.icloud.com/sharedalbum/#B0z5qAGN1J12345").sync(
+                cache,
+                {
+                    "source": {"apple_photos_url": "https://www.icloud.com/sharedalbum/#B0z5qAGN1J12345", "max_photos": 100, "request_delay_seconds": 0},
+                    "slideshow": {"include_videos": True},
+                    "cache": {"target_width": 800, "target_height": 600, "jpeg_quality": 85},
+                },
+            )
+            self.assertEqual(res["source"], "apple_photos")
+            self.assertEqual(res["album"], "Summer Vacation")
+            self.assertEqual(res["added"], 2)
+            pl = cache.get_playlist("apple_photos", max_photos=10, sort_order="newest", include_videos=True)
+            self.assertEqual(len(pl), 2)
+            self.assertEqual(pl[0]["title"], "Waves Clip")
+            self.assertEqual(pl[0]["media_type"], "video")
+            self.assertEqual(pl[1]["title"], "Beach Day")
+            self.assertEqual(pl[1]["media_type"], "image")
 
 
 class FakeJsonReq:
@@ -857,7 +1033,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self._tmpdir = Path(tempfile.mkdtemp())
         shutil.copytree(Path(__file__).resolve().parent.parent / "static", self._tmpdir / "static")
-        self.nf = NixFrameApp(self._tmpdir)
+        self.nf = RasPixtureApp(self._tmpdir)
         self.app = self.nf.build_web_app()
         await self.nf._on_startup(self.app)
         # Ensure initial background sync finishes before asserting demo playlist contents
@@ -1230,7 +1406,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             "message": "Update available: main@deadbee",
             "last_checked_at": "2026-12-22T10:00:00+00:00",
             "last_error": None,
-            "repo": "alice/nixframe",
+            "repo": "alice/raspixture",
             "channel": "branch",
             "branch": "main",
             "update_available": True,
@@ -1243,7 +1419,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(self.nf.updater, "check", return_value=fake_upd_status):
             chk_res = await auth_middleware(
                 FakeJsonReq(
-                    {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                    {"repo": "alice/raspixture", "channel": "branch", "branch": "main"},
                     cookies={SESSION_COOKIE_NAME: cookie_val},
                     app=self.app,
                     path="/api/update/check",
@@ -1260,7 +1436,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         ):
             inst_res = await auth_middleware(
                 FakeJsonReq(
-                    {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                    {"repo": "alice/raspixture", "channel": "branch", "branch": "main"},
                     cookies={SESSION_COOKIE_NAME: cookie_val},
                     app=self.app,
                     path="/api/update/install",
@@ -1271,6 +1447,47 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             inst_data = json.loads(inst_res.text)
             self.assertTrue(inst_data["ok"])
             self.assertFalse(inst_data["restarting"])
+
+        # Google Photos & Apple Photos test endpoints require auth and return album summary when mocked
+        unauth_gp = await auth_middleware(
+            make_mocked_request("POST", "/api/google-photos/test", app=self.app),
+            self.nf.handle_test_google_photos,
+        )
+        self.assertEqual(unauth_gp.status, 401)
+        unauth_ap = await auth_middleware(
+            make_mocked_request("POST", "/api/apple-photos/test", app=self.app),
+            self.nf.handle_test_apple_photos,
+        )
+        self.assertEqual(unauth_ap.status, 401)
+
+        with patch("raspixture.server.GooglePhotosClient") as MockGP:
+            MockGP.return_value.list_album_items.return_value = {
+                "album_title": "G-Album",
+                "items": [{"media_type": "image"}, {"media_type": "video"}],
+            }
+            gp_res = await auth_middleware(
+                FakeJsonReq({"url": "https://photos.app.goo.gl/abc"}, cookies={SESSION_COOKIE_NAME: cookie_val}, app=self.app, path="/api/google-photos/test"),  # type: ignore[arg-type]
+                self.nf.handle_test_google_photos,
+            )
+            self.assertEqual(gp_res.status, 200)
+            gp_data = json.loads(gp_res.text)
+            self.assertEqual(gp_data["album_title"], "G-Album")
+            self.assertEqual(gp_data["photo_count"], 1)
+            self.assertEqual(gp_data["video_count"], 1)
+
+        with patch("raspixture.server.ApplePhotosClient") as MockAP:
+            MockAP.return_value.list_album_items.return_value = {
+                "album_title": "iCloud Album",
+                "items": [{"media_type": "image"}, {"media_type": "image"}],
+            }
+            ap_res = await auth_middleware(
+                FakeJsonReq({"url": "https://www.icloud.com/sharedalbum/#B0z123456789"}, cookies={SESSION_COOKIE_NAME: cookie_val}, app=self.app, path="/api/apple-photos/test"),  # type: ignore[arg-type]
+                self.nf.handle_test_apple_photos,
+            )
+            self.assertEqual(ap_res.status, 200)
+            ap_data = json.loads(ap_res.text)
+            self.assertEqual(ap_data["album_title"], "iCloud Album")
+            self.assertEqual(ap_data["photo_count"], 2)
 
     async def test_sync_progress_cb_and_album_switch(self):
         from unittest.mock import AsyncMock, patch
@@ -1301,7 +1518,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             res1 = await auth_middleware(req1, self.nf.handle_put_config)  # type: ignore[arg-type]
             self.assertEqual(res1.status, 200)
 
-            with patch("nixframe.sync.NixplayClient") as MockClient:
+            with patch("raspixture.sync.NixplayClient") as MockClient:
                 inst = MockClient.return_value
                 inst.list_albums.return_value = [{"id": "alb-1", "name": "Summer"}]
                 inst.list_album_photos.return_value = [
@@ -1447,7 +1664,7 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         # Mocked Linux reboot schedules host reboot cleanly without actually rebooting
         with patch("platform.system", return_value="Linux"), patch(
-            "nixframe.server.trigger_host_reboot", return_value=(True, "Rebooting Raspberry Pi...")
+            "raspixture.server.trigger_host_reboot", return_value=(True, "Rebooting Raspberry Pi...")
         ) as mock_reboot:
             reboot_req = make_mocked_request(
                 "POST",

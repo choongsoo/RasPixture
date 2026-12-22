@@ -24,7 +24,11 @@ from .config import ConfigStore
 from .holidays import COUNTRY_LABELS, RELIGION_LABELS, HolidayService
 from .power import DisplayPowerController
 from .sync import (
+    ApplePhotosClient,
+    ApplePhotosSource,
     DemoSource,
+    GooglePhotosClient,
+    GooglePhotosSource,
     LocalFolderSource,
     NixplayClient,
     NixplaySource,
@@ -33,8 +37,8 @@ from .system_info import RingBufferLogHandler, SystemMonitor, build_display_info
 from .updater import UpdateManager, trigger_service_restart
 from .weather import WeatherService
 
-logger = logging.getLogger("nixframe.server")
-NIXFRAME_APP_KEY: web.AppKey["NixFrameApp"] = web.AppKey("nixframe", object)  # type: ignore[arg-type]
+logger = logging.getLogger("raspixture.server")
+RASPIXTURE_APP_KEY: web.AppKey["RasPixtureApp"] = web.AppKey("raspixture", object)  # type: ignore[arg-type]
 
 PUBLIC_EXACT_PATHS = {
     "/display",
@@ -77,10 +81,10 @@ async def auth_middleware(request: web.Request, handler: Any) -> web.StreamRespo
     if path in PUBLIC_EXACT_PATHS or any(path.startswith(p) for p in PUBLIC_PREFIXES):
         return await handler(request)
 
-    nf: NixFrameApp = request.app[NIXFRAME_APP_KEY]
+    app_inst: RasPixtureApp = request.app[RASPIXTURE_APP_KEY]
     token = request.cookies.get(SESSION_COOKIE_NAME)
-    secret = nf.config_store.get()["auth"]["session_secret"]
-    if token and token not in nf.revoked_tokens and verify_session_token(token, secret):
+    secret = app_inst.config_store.get()["auth"]["session_secret"]
+    if token and token not in app_inst.revoked_tokens and verify_session_token(token, secret):
         resp = await handler(request)
         # Slide session expiration forward on active requests, but not background polling
         query = getattr(request, "query", None) or {}
@@ -101,7 +105,7 @@ async def auth_middleware(request: web.Request, handler: Any) -> web.StreamRespo
     raise web.HTTPFound("/login")
 
 
-class NixFrameApp:
+class RasPixtureApp:
     """Coordinates config, auth, photo sync, display power, HTTP API, and WebSockets."""
 
     def __init__(self, base_dir: Path) -> None:
@@ -147,7 +151,7 @@ class NixFrameApp:
 
     def build_web_app(self) -> web.Application:
         app = web.Application(middlewares=[auth_middleware])
-        app[NIXFRAME_APP_KEY] = self
+        app[RASPIXTURE_APP_KEY] = self
 
         # Public kiosk & auth routes
         app.router.add_get("/display", self.handle_display_page)
@@ -173,6 +177,8 @@ class NixFrameApp:
         app.router.add_post("/api/auth/password", self.handle_change_password)
         app.router.add_post("/api/auth/keepalive", self.handle_keepalive)
         app.router.add_post("/api/nixplay/test", self.handle_test_nixplay)
+        app.router.add_post("/api/google-photos/test", self.handle_test_google_photos)
+        app.router.add_post("/api/apple-photos/test", self.handle_test_apple_photos)
         app.router.add_get("/api/weather", self.handle_get_weather)
         app.router.add_post("/api/weather/refresh", self.handle_refresh_weather)
         app.router.add_post("/api/weather/test", self.handle_test_weather)
@@ -189,19 +195,19 @@ class NixFrameApp:
         return app
 
     def _attach_log_handler(self) -> RingBufferLogHandler:
-        nf_logger = logging.getLogger("nixframe")
-        for existing in nf_logger.handlers:
+        rp_logger = logging.getLogger("raspixture")
+        for existing in rp_logger.handlers:
             if isinstance(existing, RingBufferLogHandler):
                 return existing
         handler = RingBufferLogHandler(maxlen=500)
         handler.setFormatter(logging.Formatter("%(message)s"))
-        nf_logger.addHandler(handler)
-        if nf_logger.level == logging.NOTSET:
-            nf_logger.setLevel(logging.INFO)
+        rp_logger.addHandler(handler)
+        if rp_logger.level == logging.NOTSET:
+            rp_logger.setLevel(logging.INFO)
         return handler
 
     async def _on_startup(self, app: web.Application) -> None:
-        logger.info("NixFrame starting up (source=%s)", self.config_store.get()["source"]["mode"])
+        logger.info("RasPixture starting up (source=%s)", self.config_store.get()["source"]["mode"])
         self.power.apply(self.config_store.get()["display_power"], force=True)
         # Warm host display detection & holiday cache off the event loop so status/WS calls stay instant
         self._bg_tasks.append(asyncio.create_task(asyncio.to_thread(self.monitor.detect_display_info)))
@@ -386,19 +392,19 @@ class NixFrameApp:
             await self.broadcast({"type": "update", "update": result["status"]})
 
             restarting = False
-            restart_msg = "Update installed! Restart NixFrame to load the new version."
+            restart_msg = "Update installed! Restart RasPixture to load the new version."
             if platform.system() == "Linux":
                 self.updater.state["status"] = "restarting"
-                self.updater.state["message"] = "Update installed! Restarting NixFrame..."
+                self.updater.state["message"] = "Update installed! Restarting RasPixture..."
                 await self.broadcast(
                     {
                         "type": "system_updating",
-                        "message": "Update installed! Restarting NixFrame...",
+                        "message": "Update installed! Restarting RasPixture...",
                         "update": self.updater.status_payload(cfg),
                     }
                 )
                 restarting = True
-                restart_msg = "Update installed! Restarting NixFrame..."
+                restart_msg = "Update installed! Restarting RasPixture..."
 
                 async def _delayed_restart() -> None:
                     await asyncio.sleep(0.9)
@@ -505,6 +511,14 @@ class NixFrameApp:
         if mode == "nixplay":
             email, password, cookie = self.config_store.get_effective_nixplay_credentials()
             return NixplaySource(email=email, password=password, session_cookie=cookie).sync(
+                self.cache, cfg, progress_cb=progress_cb
+            )
+        if mode == "google_photos":
+            return GooglePhotosSource(cfg["source"].get("google_photos_url", "")).sync(
+                self.cache, cfg, progress_cb=progress_cb
+            )
+        if mode == "apple_photos":
+            return ApplePhotosSource(cfg["source"].get("apple_photos_url", "")).sync(
                 self.cache, cfg, progress_cb=progress_cb
             )
         raise ValueError(f"Unknown source mode: {mode}")
@@ -716,6 +730,16 @@ class NixFrameApp:
         )
         if album_switched:
             self.cache.replace_source_set("nixplay", set())
+        if (
+            updated["source"]["mode"] == "google_photos"
+            and prev["source"].get("google_photos_url") != updated["source"].get("google_photos_url")
+        ):
+            self.cache.replace_source_set("google_photos", set())
+        if (
+            updated["source"]["mode"] == "apple_photos"
+            and prev["source"].get("apple_photos_url") != updated["source"].get("apple_photos_url")
+        ):
+            self.cache.replace_source_set("apple_photos", set())
 
         source_changed = any(
             prev["source"].get(k) != updated["source"].get(k)
@@ -726,11 +750,21 @@ class NixFrameApp:
                 "nixplay_password",
                 "nixplay_session_cookie",
                 "nixplay_album",
+                "google_photos_url",
+                "apple_photos_url",
                 "max_photos",
             )
         )
         if source_changed:
-            new_album = updated["source"].get("nixplay_album") or updated["source"]["mode"]
+            mode_now = updated["source"]["mode"]
+            if mode_now == "nixplay":
+                new_album = updated["source"].get("nixplay_album") or "Nixplay"
+            elif mode_now == "google_photos":
+                new_album = "Google Photos"
+            elif mode_now == "apple_photos":
+                new_album = "Apple Photos"
+            else:
+                new_album = mode_now
             self.sync_status.update(
                 {
                     "state": "syncing",
@@ -796,6 +830,10 @@ class NixFrameApp:
         mode = src["mode"]
         if mode == "nixplay":
             album_label = src.get("nixplay_album") or "Nixplay"
+        elif mode == "google_photos":
+            album_label = "Google Photos"
+        elif mode == "apple_photos":
+            album_label = "Apple Photos"
         elif mode == "local":
             album_label = src.get("local_dir") or "data/local_photos"
         else:
@@ -872,6 +910,50 @@ class NixFrameApp:
             return web.json_response(result)
         except Exception as exc:
             logger.warning("Nixplay connection test failed: %s", exc)
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_test_google_photos(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        url = str(body.get("url") or self.config_store.get()["source"].get("google_photos_url") or "").strip()
+        logger.info("Testing Google Photos shared album link")
+        try:
+            info = await asyncio.to_thread(GooglePhotosClient(request_delay=0).list_album_items, url)
+            items = info["items"]
+            video_count = sum(1 for i in items if i.get("media_type") == "video")
+            photo_count = len(items) - video_count
+            return web.json_response(
+                {
+                    "ok": True,
+                    "album_title": info["album_title"],
+                    "total": len(items),
+                    "photo_count": photo_count,
+                    "video_count": video_count,
+                }
+            )
+        except Exception as exc:
+            logger.warning("Google Photos test failed: %s", exc)
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def handle_test_apple_photos(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        url = str(body.get("url") or self.config_store.get()["source"].get("apple_photos_url") or "").strip()
+        logger.info("Testing Apple iCloud Shared Album link")
+        try:
+            info = await asyncio.to_thread(ApplePhotosClient(request_delay=0).list_album_items, url)
+            items = info["items"]
+            video_count = sum(1 for i in items if i.get("media_type") == "video")
+            photo_count = len(items) - video_count
+            return web.json_response(
+                {
+                    "ok": True,
+                    "album_title": info["album_title"],
+                    "total": len(items),
+                    "photo_count": photo_count,
+                    "video_count": video_count,
+                }
+            )
+        except Exception as exc:
+            logger.warning("Apple Photos test failed: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
     async def handle_get_weather(self, request: web.Request) -> web.Response:

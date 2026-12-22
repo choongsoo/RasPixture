@@ -90,7 +90,7 @@ def _last_hex_word(raw: str) -> int:
 
 def detect_touch_display(sys_input_dir: Path | None = None) -> dict[str, Any]:
     """Detect whether a direct touch screen input device is connected on Linux/Pi."""
-    forced = os.environ.get("NIXFRAME_FORCE_TOUCH", "").strip().lower()
+    forced = os.environ.get("RASPIXTURE_FORCE_TOUCH", "").strip().lower()
     if forced in ("1", "true", "yes"):
         return {"detected": True, "devices": ["Simulated Touch Display"]}
 

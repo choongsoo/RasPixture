@@ -10,7 +10,7 @@ import subprocess
 from datetime import datetime
 from typing import Any
 
-logger = logging.getLogger("nixframe.power")
+logger = logging.getLogger("raspixture.power")
 
 
 def is_schedule_active(dp_cfg: dict[str, Any], now: datetime | None = None) -> bool:

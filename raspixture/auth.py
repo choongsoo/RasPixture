@@ -1,4 +1,4 @@
-"""Password hashing and signed session cookie helpers for NixFrame Admin UI."""
+"""Password hashing and signed session cookie helpers for RasPixture Admin UI."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import hmac
 import secrets
 import time
 
-DEFAULT_ADMIN_PASSWORD = "nixframe"
-SESSION_COOKIE_NAME = "nf_session"
+DEFAULT_ADMIN_PASSWORD = "raspixture"
+SESSION_COOKIE_NAME = "raspixture_session"
 SESSION_TTL_SECONDS = 5 * 60  # 5-minute inactivity timeout
 PBKDF2_ITERATIONS = 100_000
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>NixFrame</title>
+  <title>RasPixture</title>
   <style>
     :root {
       --bg: #0b0e14;
@@ -1110,7 +1110,7 @@
     <div class="topbar-inner">
       <div class="topbar-left">
         <button class="btn btn-back hidden" id="btn-back" type="button" onclick="openSettingsMenu()">&#8249; Settings</button>
-        <div class="topbar-title" id="topbar-title">NixFrame</div>
+        <div class="topbar-title" id="topbar-title">RasPixture</div>
       </div>
       <div class="topbar-actions">
         <button class="btn" id="btn-topbar-preview" type="button" onclick="openPreviewStudio()">Preview</button>
@@ -1132,13 +1132,13 @@
       </div>
     </div>
     <div class="banner-warn" id="default-pw-banner">
-      Default password (<code>nixframe</code>) is active. Tap <strong>Settings &#8250; Security &amp; Access</strong> to change it.
+      Default password (<code>raspixture</code>) is active. Tap <strong>Settings &#8250; Security &amp; Access</strong> to change it.
     </div>
     <div class="note" id="setup-pending-banner" style="display:none;margin-bottom:12px;margin-top:0;">
       First-Time Setup screen is visible on the Pi display. Tap <strong>Save</strong> once ready to launch the slideshow.
     </div>
     <div class="note hidden" id="update-available-banner" style="margin-bottom:12px;margin-top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div id="update-banner-text">A new NixFrame update is available on GitHub.</div>
+      <div id="update-banner-text">A new RasPixture update is available on GitHub.</div>
       <button class="btn btn-primary" type="button" style="padding:6px 12px;font-size:0.82rem;" onclick="jumpToSetting('updater')">Review &amp; Update</button>
     </div>
     <div class="error-box" id="sync-error"></div>
@@ -1392,13 +1392,15 @@
       <form id="settings-form" class="hidden">
         <!-- DETAIL: SOURCE -->
         <div id="detail-source" class="setting-detail hidden">
-          <div class="section-label">Source Selection</div>
+          <div class="section-label">Active Photo &amp; Video Source</div>
           <div class="group-card">
             <div class="field-row">
-              <label class="field-label" for="src-mode">Source Mode</label>
+              <label class="field-label" for="src-mode">Source Mode (only one active source at a time)</label>
               <select id="src-mode">
                 <option value="demo">Demo (Sample Art &amp; Aspect Ratios)</option>
                 <option value="nixplay">Nixplay Cloud Account</option>
+                <option value="google_photos">Google Photos (Shared Album Link)</option>
+                <option value="apple_photos">Apple Photos (iCloud Shared Album)</option>
                 <option value="local">Local Folder (or rclone / Syncthing)</option>
               </select>
             </div>
@@ -1441,7 +1443,60 @@
             </div>
             <div id="np-albums-list" class="note hidden"></div>
             <div class="note">
-              Nixplay has no official public API. If login or sync fails, open the <strong>System</strong> tab to view exact HTTP diagnostics.
+              <strong>How to connect Nixplay:</strong> Enter your Nixplay email and password, tap <strong>Test Nixplay Login &amp; List Playlists</strong>, pick a playlist, and tap <strong>Save</strong>. If login is blocked by Cloudflare, paste your browser Cookie or Bearer token as a fallback and check the <strong>System</strong> tab for HTTP details.
+            </div>
+          </div>
+
+          <div id="google-photos-fields" class="hidden">
+            <div class="section-label">Google Photos Shared Album</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="gp-url">Shared Album URL</label>
+                <input type="url" id="gp-url" placeholder="https://photos.app.goo.gl/..." />
+              </div>
+              <div class="field-row">
+                <button class="btn" id="btn-test-gp" type="button" style="width:100%;">
+                  Test Google Photos Album
+                </button>
+              </div>
+            </div>
+            <div id="gp-test-result" class="note hidden"></div>
+            <div class="note">
+              <strong>How to set up Google Photos (no Google Cloud API key needed):</strong>
+              <ol style="margin:6px 0 0;padding-left:18px;line-height:1.55;">
+                <li>Open <strong>Google Photos</strong> on your phone or at <code>photos.google.com</code>.</li>
+                <li>Open the album you want to show (or create a new album and add photos/videos to it).</li>
+                <li>Tap <strong>Share</strong> &rarr; <strong>Create link</strong> (turn link sharing on) and copy the <code>https://photos.app.goo.gl/...</code> link.</li>
+                <li>Paste the link above, tap <strong>Test Google Photos Album</strong>, then tap <strong>Save</strong>.</li>
+                <li>Whenever you or family members add photos to that shared album, RasPixture syncs them automatically on your schedule.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div id="apple-photos-fields" class="hidden">
+            <div class="section-label">Apple Photos (iCloud Shared Album)</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="ap-url">iCloud Shared Album Public Website URL</label>
+                <input type="url" id="ap-url" placeholder="https://www.icloud.com/sharedalbum/#..." />
+              </div>
+              <div class="field-row">
+                <button class="btn" id="btn-test-ap" type="button" style="width:100%;">
+                  Test Apple Shared Album
+                </button>
+              </div>
+            </div>
+            <div id="ap-test-result" class="note hidden"></div>
+            <div class="note">
+              <strong>How to set up Apple Photos (no Apple ID password or 2FA required):</strong>
+              <ol style="margin:6px 0 0;padding-left:18px;line-height:1.55;">
+                <li>Open the <strong>Photos</strong> app on your iPhone, iPad, or Mac.</li>
+                <li>Go to <strong>Albums</strong> &rarr; tap <strong>+</strong> &rarr; <strong>New Shared Album</strong> (or open an existing Shared Album) and add photos/videos.</li>
+                <li>Tap the <strong>People</strong> icon (or <strong>&hellip; &rarr; Shared Album Details</strong>) and turn <strong>Public Website</strong> <strong>ON</strong>.</li>
+                <li>Tap <strong>Share Link</strong> / <strong>Copy Link</strong> to copy the <code>https://www.icloud.com/sharedalbum/#...</code> URL.</li>
+                <li>Paste the link above, tap <strong>Test Apple Shared Album</strong>, then tap <strong>Save</strong>.</li>
+                <li>New photos and videos added to the Shared Album will sync automatically on your schedule.</li>
+              </ol>
             </div>
           </div>
         </div>
@@ -2055,7 +2110,7 @@
           <div class="group-card">
             <div class="field-row">
               <label class="field-label" for="upd-repo">Public GitHub Repo (<code>owner/repo</code> or URL)</label>
-              <input type="text" id="upd-repo" placeholder="e.g. yourname/nixframe (auto-detects git origin if blank)" />
+              <input type="text" id="upd-repo" placeholder="e.g. yourname/raspixture (auto-detects git origin if blank)" />
             </div>
             <div class="field-row">
               <label class="field-label" for="upd-channel">Update Channel</label>
@@ -2107,7 +2162,7 @@
             </div>
           </div>
           <div class="note">
-            Updates download a verified GitHub archive, back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart NixFrame cleanly.
+            Updates download a verified GitHub archive, back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart RasPixture cleanly.
           </div>
         </div>
 
@@ -2677,7 +2732,7 @@
       } else {
         $("btn-back").classList.add("hidden");
         $("topbar-title").textContent =
-          tab === "home" ? "NixFrame"
+          tab === "home" ? "RasPixture"
           : tab === "gallery" ? "Gallery"
           : tab === "settings" ? "Settings"
           : "System & Logs";
@@ -2740,13 +2795,23 @@
 
     function updateCategorySummaries(isDefaultPw) {
       const mode = $("src-mode").value;
-      const modeNames = { demo: "Demo Art", nixplay: "Nixplay", local: "Local Folder" };
+      const modeNames = {
+        demo: "Demo Art",
+        nixplay: "Nixplay",
+        google_photos: "Google Photos",
+        apple_photos: "Apple Photos",
+        local: "Local Folder",
+      };
       const album = $("np-album").value.trim();
       const srcSub = mode === "nixplay"
         ? `Nixplay${album ? " • " + album : ""}`
-        : mode === "local"
-          ? `Local • ${$("src-local-dir").value.trim() || "data/local_photos"}`
-          : modeNames[mode] || mode;
+        : mode === "google_photos"
+          ? ($("gp-url").value.trim() ? "Google Photos • Shared Album" : "Google Photos • Set link")
+          : mode === "apple_photos"
+            ? ($("ap-url").value.trim() ? "Apple Photos • iCloud Shared Album" : "Apple Photos • Set link")
+            : mode === "local"
+              ? `Local • ${$("src-local-dir").value.trim() || "data/local_photos"}`
+              : modeNames[mode] || mode;
       $("sub-source").textContent = srcSub;
       $("quick-sub-source").textContent = srcSub;
       $("hero-summary").textContent = srcSub;
@@ -2840,6 +2905,8 @@
       const mode = $("src-mode").value;
       $("local-fields").classList.toggle("hidden", mode !== "local");
       $("nixplay-fields").classList.toggle("hidden", mode !== "nixplay");
+      $("google-photos-fields").classList.toggle("hidden", mode !== "google_photos");
+      $("apple-photos-fields").classList.toggle("hidden", mode !== "apple_photos");
     }
 
     function renderHolidayChips() {
@@ -3022,6 +3089,8 @@
       $("np-password").value = cfg.source.nixplay_password || "";
       $("np-cookie").value = cfg.source.nixplay_session_cookie || "";
       $("np-album").value = cfg.source.nixplay_album || "";
+      $("gp-url").value = cfg.source.google_photos_url || "";
+      $("ap-url").value = cfg.source.apple_photos_url || "";
 
       $("ss-duration").value = cfg.slideshow.duration_seconds;
       $("ss-transition").value = cfg.slideshow.transition;
@@ -3301,6 +3370,8 @@
           nixplay_password: $("np-password").value,
           nixplay_session_cookie: $("np-cookie").value.trim(),
           nixplay_album: $("np-album").value.trim(),
+          google_photos_url: $("gp-url").value.trim(),
+          apple_photos_url: $("ap-url").value.trim(),
         },
         slideshow: {
           duration_seconds: Number($("ss-duration").value),
@@ -3900,6 +3971,50 @@
         data.albums.map((a) => `<button type="button" class="btn" style="padding:5px 10px;margin:3px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
     });
 
+    $("btn-test-gp").addEventListener("click", async () => {
+      const outEl = $("gp-test-result");
+      outEl.classList.remove("hidden");
+      outEl.textContent = "Testing Google Photos shared album...";
+      try {
+        const res = await apiFetch("/api/google-photos/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: $("gp-url").value.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          outEl.textContent = "Google Photos test failed: " + (data.error || "Unknown error");
+          return;
+        }
+        const vidPart = data.video_count ? `, ${data.video_count} videos` : "";
+        outEl.innerHTML = `<strong>Connected:</strong> ${escapeHtml(data.album_title)} — ${data.photo_count} photos${vidPart} (${data.total} total). Tap <strong>Save</strong> to sync.`;
+      } catch (err) {
+        outEl.textContent = "Google Photos test failed: " + err.message;
+      }
+    });
+
+    $("btn-test-ap").addEventListener("click", async () => {
+      const outEl = $("ap-test-result");
+      outEl.classList.remove("hidden");
+      outEl.textContent = "Testing Apple iCloud Shared Album...";
+      try {
+        const res = await apiFetch("/api/apple-photos/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: $("ap-url").value.trim() }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          outEl.textContent = "Apple Photos test failed: " + (data.error || "Unknown error");
+          return;
+        }
+        const vidPart = data.video_count ? `, ${data.video_count} videos` : "";
+        outEl.innerHTML = `<strong>Connected:</strong> ${escapeHtml(data.album_title)} — ${data.photo_count} photos${vidPart} (${data.total} total). Tap <strong>Save</strong> to sync.`;
+      } catch (err) {
+        outEl.textContent = "Apple Photos test failed: " + err.message;
+      }
+    });
+
     async function sendDisplayCommand(command, extra = {}) {
       const res = await apiFetch("/api/display/command", {
         method: "POST",
@@ -4404,7 +4519,7 @@
       const blob = new Blob([text], { type: "text/plain" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `nixframe-log-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.txt`;
+      a.download = `raspixture-log-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.txt`;
       a.click();
       URL.revokeObjectURL(a.href);
     });

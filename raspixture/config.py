@@ -1,4 +1,4 @@
-"""Configuration management for NixFrame."""
+"""Configuration management for RasPixture."""
 
 from __future__ import annotations
 
@@ -24,12 +24,14 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "session_secret": "",
     },
     "source": {
-        "mode": "demo",  # "demo" | "local" | "nixplay"
+        "mode": "demo",  # "demo" | "local" | "nixplay" | "google_photos" | "apple_photos"
         "local_dir": "data/local_photos",
         "nixplay_email": "",
         "nixplay_password": "",
         "nixplay_session_cookie": "",
         "nixplay_album": "",
+        "google_photos_url": "",
+        "apple_photos_url": "",
         "sync_interval_minutes": 60,
         "request_delay_seconds": 1.5,
         "max_photos": 100,  # 0 means all
@@ -128,7 +130,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     },
 }
 
-VALID_SOURCE_MODES = {"demo", "local", "nixplay"}
+VALID_SOURCE_MODES = {"demo", "local", "nixplay", "google_photos", "apple_photos"}
 VALID_SORT_ORDERS = {"newest", "oldest", "shuffle", "album"}
 VALID_TRANSITIONS = {
     "crossfade",
@@ -215,6 +217,8 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     src["sync_interval_minutes"] = max(5, min(10080, int(src.get("sync_interval_minutes", 60))))
     src["request_delay_seconds"] = max(0.0, min(30.0, float(src.get("request_delay_seconds", 1.5))))
     src["max_photos"] = max(0, min(10000, int(src.get("max_photos", 100))))
+    src["google_photos_url"] = str(src.get("google_photos_url", "")).strip()[:500]
+    src["apple_photos_url"] = str(src.get("apple_photos_url", "")).strip()[:500]
 
     ss = merged["slideshow"]
     ss["duration_seconds"] = max(2, min(3600, int(ss.get("duration_seconds", 10))))

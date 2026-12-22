@@ -13,9 +13,9 @@ from urllib.parse import quote
 
 import requests
 
-logger = logging.getLogger("nixframe.weather")
+logger = logging.getLogger("raspixture.weather")
 
-USER_AGENT = "NixFrame/1.0 (Raspberry Pi Photo Frame; +https://github.com/nixframe)"
+USER_AGENT = "RasPixture/1.0 (Raspberry Pi Photo Frame; +https://github.com/raspixture)"
 
 PROVIDER_LABELS = {
     "open-meteo": "Open-Meteo",

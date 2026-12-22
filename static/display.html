@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NixFrame Display</title>
+  <title>RasPixture Display</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; cursor: none !important; }
     html, body {
@@ -1216,13 +1216,13 @@
   <div id="setup-screen">
     <div class="setup-box">
       <div class="setup-badge">First-Time Setup</div>
-      <div class="setup-title">Welcome to NixFrame</div>
+      <div class="setup-title">Welcome to RasPixture</div>
       <div class="setup-desc">
         Open this address from any phone or computer on the same network to choose your album, transitions, and schedule:
       </div>
       <div class="url-list" id="setup-urls"></div>
       <div class="default-pw" id="setup-default-pw" style="display:none;">
-        Default Admin Password: <strong>nixframe</strong> (change it in Settings)
+        Default Admin Password: <strong>raspixture</strong> (change it in Settings)
       </div>
       <div id="setup-touch-actions">
         <div class="touch-detect-note" id="setup-touch-label">Touch Display Detected</div>
@@ -1239,7 +1239,7 @@
 
   <div id="touch-overlay">
     <div class="touch-top-bar">
-      <div class="touch-meta-pill" id="touch-now-meta">NixFrame</div>
+      <div class="touch-meta-pill" id="touch-now-meta">RasPixture</div>
       <div class="touch-actions-row">
         <a class="touch-btn touch-btn-primary touch-settings-link" href="/touch?kiosk=1">&#9881; Settings</a>
         <button class="touch-btn touch-btn-danger" id="btn-touch-reboot" type="button">&#8635; Reboot Pi</button>
@@ -2227,7 +2227,7 @@
       } else if (syncStatus && syncStatus.state === "syncing") {
         touchMetaEl.textContent = syncStatus.message || "Syncing album...";
       } else {
-        touchMetaEl.textContent = "NixFrame Touch Controls";
+        touchMetaEl.textContent = "RasPixture Touch Controls";
       }
       touchPauseBtn.innerHTML = touchPaused ? "&#9654; Resume" : "&#10074;&#10074; Pause";
     }
@@ -2658,8 +2658,8 @@
       if (msg.type === "system_rebooting" || msg.type === "system_updating") {
         hideTouchOverlay();
         reloadOnReconnect = true;
-        rebootTitleEl.textContent = msg.type === "system_updating" ? "Updating NixFrame..." : "Rebooting Raspberry Pi...";
-        rebootSubEl.textContent = msg.message || "The display will reload automatically once NixFrame finishes restarting.";
+        rebootTitleEl.textContent = msg.type === "system_updating" ? "Updating RasPixture..." : "Rebooting Raspberry Pi...";
+        rebootSubEl.textContent = msg.message || "The display will reload automatically once RasPixture finishes restarting.";
         rebootActionsEl.style.display = "none";
         rebootModalEl.classList.add("visible");
         return;

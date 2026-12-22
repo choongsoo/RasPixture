@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Raspberry Pi OS (Bookworm/Wayland) setup script for headless NixFrame kiosk.
+# Raspberry Pi OS (Bookworm/Wayland) setup script for headless RasPixture kiosk.
 # Run as root or with sudo: sudo bash deploy/setup_pi.sh
 
-INSTALL_DIR="/opt/nixframe"
+INSTALL_DIR="/opt/raspixture"
 TARGET_USER="${SUDO_USER:-pi}"
 # Use the existing OS hostname by default, or override via HOSTNAME_LOCAL=...
 CURRENT_HOSTNAME="$(hostname -s)"
@@ -26,7 +26,7 @@ if command -v raspi-config >/dev/null 2>&1; then
   raspi-config nonint do_boot_behaviour B4 || true
 fi
 
-echo "==> Copying NixFrame to ${INSTALL_DIR}..."
+echo "==> Copying RasPixture to ${INSTALL_DIR}..."
 mkdir -p "${INSTALL_DIR}"
 cp -r . "${INSTALL_DIR}"
 chown -R "${TARGET_USER}:${TARGET_USER}" "${INSTALL_DIR}"
@@ -37,26 +37,26 @@ sudo -u "${TARGET_USER}" "${INSTALL_DIR}/.venv/bin/pip" install --upgrade pip
 sudo -u "${TARGET_USER}" "${INSTALL_DIR}/.venv/bin/pip" install -r "${INSTALL_DIR}/requirements.txt"
 
 echo "==> Installing systemd service..."
-sed "s/User=pi/User=${TARGET_USER}/" "${INSTALL_DIR}/deploy/nixframe.service" > /etc/systemd/system/nixframe.service
+sed "s/User=pi/User=${TARGET_USER}/" "${INSTALL_DIR}/deploy/raspixture.service" > /etc/systemd/system/raspixture.service
 systemctl daemon-reload
-systemctl enable --now nixframe.service
+systemctl enable --now raspixture.service
 
-echo "==> Allowing ${TARGET_USER} to reboot the Pi and restart nixframe.service from NixFrame..."
+echo "==> Allowing ${TARGET_USER} to reboot the Pi and restart raspixture.service from RasPixture..."
 SYSTEMCTL_BIN="$(command -v systemctl || echo /usr/bin/systemctl)"
 REBOOT_BIN="$(command -v reboot || echo /sbin/reboot)"
 SUDOERS_TMP="$(mktemp)"
 cat > "${SUDOERS_TMP}" <<EOF
-${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot, ${SYSTEMCTL_BIN} restart nixframe.service, ${REBOOT_BIN}
+${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot, ${SYSTEMCTL_BIN} restart raspixture.service, ${REBOOT_BIN}
 EOF
 if command -v visudo >/dev/null 2>&1 && visudo -cf "${SUDOERS_TMP}" >/dev/null 2>&1; then
-  install -m 0440 -o root -g root "${SUDOERS_TMP}" /etc/sudoers.d/nixframe-reboot
+  install -m 0440 -o root -g root "${SUDOERS_TMP}" /etc/sudoers.d/raspixture-reboot
 fi
 rm -f "${SUDOERS_TMP}"
 
 echo "==> Creating kiosk launcher script..."
 cat > "${INSTALL_DIR}/deploy/launch_kiosk.sh" <<EOF
 #!/usr/bin/env bash
-# Wait until local NixFrame server is responding before opening Chromium
+# Wait until local RasPixture server is responding before opening Chromium
 for _ in \$(seq 1 30); do
   if curl -sf "http://127.0.0.1:${PORT}/api/display/state" >/dev/null 2>&1; then
     break
@@ -144,6 +144,6 @@ EOF
 chown -R "${TARGET_USER}:${TARGET_USER}" "${USER_HOME}/.config"
 
 echo ""
-echo "Done! Reboot the Pi to boot directly into NixFrame with no keyboard/mouse needed."
+echo "Done! Reboot the Pi to boot directly into RasPixture with no keyboard/mouse needed."
 echo "Admin UI: http://${HOSTNAME_LOCAL}.local:${PORT}"
-echo "Default Admin Password: nixframe"
+echo "Default Admin Password: raspixture"

@@ -11,7 +11,7 @@ from typing import Any
 
 import requests
 
-logger = logging.getLogger("nixframe.holidays")
+logger = logging.getLogger("raspixture.holidays")
 
 COUNTRY_LABELS: dict[str, str] = {
     "US": "United States",
@@ -572,7 +572,7 @@ class HolidayService:
                 resp = self.session.get(
                     f"https://date.nager.at/api/v3/PublicHolidays/{year}/{cc}",
                     timeout=self.timeout,
-                    headers={"Accept": "application/json", "User-Agent": "NixFrame/1.0"},
+                    headers={"Accept": "application/json", "User-Agent": "RasPixture/1.0"},
                 )
                 if resp.status_code == 200:
                     raw = resp.json()

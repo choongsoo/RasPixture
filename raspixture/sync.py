@@ -1,21 +1,25 @@
-"""Photo source adapters: Demo generator, Local folder, and Nixplay web client."""
+"""Photo source adapters: Demo generator, Local folder, Nixplay, Google Photos, and Apple Photos."""
 
 from __future__ import annotations
 
+import html as html_lib
+import json
 import logging
 import math
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 from PIL import ExifTags, Image, ImageDraw, ImageFont
 
 from .cache import CachedPhotoInput, PhotoCache
 
-logger = logging.getLogger("nixframe.sync")
+logger = logging.getLogger("raspixture.sync")
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 VIDEO_EXTENSIONS = {".mp4", ".m4v", ".webm", ".mov"}
@@ -143,7 +147,7 @@ class DemoSource:
 
         # Crisp label
         font = ImageFont.load_default()
-        draw.text((int(w * 0.06), int(h * 0.06)), f"NixFrame Demo  •  {title}", fill=(255, 255, 255), font=font)
+        draw.text((int(w * 0.06), int(h * 0.06)), f"RasPixture Demo  •  {title}", fill=(255, 255, 255), font=font)
         draw.text((int(w * 0.06), int(h * 0.06) + 22), subtitle, fill=(230, 235, 245), font=font)
 
         buf = BytesIO()
@@ -854,6 +858,676 @@ class NixplaySource:
         return {
             "source": "nixplay",
             "album": target_album,
+            "added": added,
+            "removed": removed,
+            "total": len(keep_ids),
+        }
+
+
+def _validate_google_photos_url(url: str) -> str:
+    raw = (url or "").strip()
+    if not raw:
+        raise ValueError("Google Photos shared album URL is required.")
+    if not raw.startswith(("http://", "https://")):
+        raw = "https://" + raw
+    parsed = urlparse(raw)
+    host = (parsed.hostname or "").lower()
+    if host not in ("photos.app.goo.gl", "photos.google.com", "www.photos.google.com"):
+        raise ValueError(
+            "URL must be a Google Photos shared album link (https://photos.app.goo.gl/... or https://photos.google.com/share/...)."
+        )
+    return raw
+
+
+class GooglePhotosClient:
+    """Fetches photos & videos from a public Google Photos shared album link."""
+
+    USER_AGENT = "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    def __init__(
+        self,
+        timeout: int = 25,
+        session: requests.Session | None = None,
+        request_delay: float = 1.0,
+        sleep_fn: Any = None,
+    ) -> None:
+        self.timeout = timeout
+        self.session = session or requests.Session()
+        self.request_delay = max(0.0, float(request_delay))
+        self.sleep_fn = sleep_fn or time.sleep
+        self._last_request_at: float | None = None
+        self.session.headers.setdefault("User-Agent", self.USER_AGENT)
+        self.session.headers.setdefault("Accept-Language", "en-US,en;q=0.9")
+
+    def _throttle(self) -> None:
+        if self.request_delay <= 0:
+            self._last_request_at = time.monotonic()
+            return
+        now = time.monotonic()
+        if self._last_request_at is not None:
+            elapsed = now - self._last_request_at
+            if elapsed < self.request_delay:
+                self.sleep_fn(self.request_delay - elapsed)
+        self._last_request_at = time.monotonic()
+
+    def list_album_items(self, album_url: str) -> dict[str, Any]:
+        """Resolve a shared Google Photos link and return album title + item metadata."""
+        clean_url = _validate_google_photos_url(album_url)
+        resp = self.session.get(clean_url, allow_redirects=True, timeout=self.timeout)
+        if resp.status_code == 404:
+            raise RuntimeError("Google Photos album not found (HTTP 404). Verify that link sharing is enabled.")
+        if resp.status_code in (401, 403):
+            raise RuntimeError(f"Google Photos album is not publicly accessible (HTTP {resp.status_code}).")
+        resp.raise_for_status()
+
+        page_html = resp.text or ""
+        title = self._extract_title(page_html)
+        items = self._extract_items(page_html)
+        if not items:
+            raise RuntimeError(
+                "No photos or videos found in this Google Photos link. Make sure the link points to a shared album with link sharing turned on."
+            )
+        return {
+            "album_title": title or "Google Photos Album",
+            "final_url": str(getattr(resp, "url", clean_url) or clean_url),
+            "items": items,
+        }
+
+    def _extract_title(self, page_html: str) -> str:
+        m = re.search(r'<meta\s+property=["\']og:title["\']\s+content=["\']([^"\']+)["\']', page_html, re.I)
+        if not m:
+            m = re.search(r'<meta\s+content=["\']([^"\']+)["\']\s+property=["\']og:title["\']', page_html, re.I)
+        if not m:
+            m = re.search(r"<title>(.*?)</title>", page_html, re.I | re.S)
+        if not m:
+            return ""
+        raw = html_lib.unescape(m.group(1)).strip()
+        raw = re.sub(r"\s*[-–|]\s*Google Photos\s*$", "", raw, flags=re.I)
+        return raw.strip()
+
+    def _extract_items(self, page_html: str) -> list[dict[str, Any]]:
+        items: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        now = datetime.now(timezone.utc)
+
+        # Primary parser: structured AF_initDataCallback JSON arrays
+        for block in re.finditer(r"AF_initDataCallback\(\{.*?data:(\[.*?\]),\s*sideChannel:", page_html, re.S):
+            try:
+                parsed = json.loads(block.group(1))
+            except json.JSONDecodeError:
+                continue
+            self._walk_data_entries(parsed, items, seen_ids, now)
+
+        # Fallback regex parser if Google shifts outer AF_initDataCallback wrapper
+        if not items:
+            pattern = re.compile(
+                r'\["([A-Za-z0-9_-]{20,})",\["(https://lh3\.googleusercontent\.com/[^"]+)",(\d+),(\d+)',
+            )
+            for idx, m in enumerate(pattern.finditer(page_html)):
+                media_id, base_url, w_str, h_str = m.group(1), m.group(2), m.group(3), m.group(4)
+                if media_id in seen_ids:
+                    continue
+                seen_ids.add(media_id)
+                items.append(
+                    {
+                        "id": media_id,
+                        "base_url": base_url,
+                        "video_url": "",
+                        "media_type": "image",
+                        "width": int(w_str),
+                        "height": int(h_str),
+                        "filename": f"gphoto_{idx + 1}.jpg",
+                        "title": f"Photo {idx + 1}",
+                        "taken_at": (now - timedelta(seconds=idx)).isoformat(),
+                        "sort_index": idx,
+                    }
+                )
+
+        return items
+
+    def _walk_data_entries(
+        self,
+        node: Any,
+        out: list[dict[str, Any]],
+        seen_ids: set[str],
+        now: datetime,
+    ) -> None:
+        if not isinstance(node, list):
+            return
+        # Match media item shape: [media_id: str, [base_url: str, width: int, height: int, ...], ts_ms: int, ...]
+        if (
+            len(node) >= 3
+            and isinstance(node[0], str)
+            and len(node[0]) >= 16
+            and isinstance(node[1], list)
+            and len(node[1]) >= 3
+            and isinstance(node[1][0], str)
+            and node[1][0].startswith("https://lh3.googleusercontent.com/")
+            and isinstance(node[1][1], int)
+            and isinstance(node[1][2], int)
+        ):
+            media_id = node[0]
+            if media_id not in seen_ids:
+                seen_ids.add(media_id)
+                idx = len(out)
+                base_url = node[1][0]
+                width = int(node[1][1])
+                height = int(node[1][2])
+                video_url, is_video = self._detect_video_info(node)
+                ts_ms = node[2] if isinstance(node[2], (int, float)) and node[2] > 1e11 else None
+                if ts_ms is None and len(node) > 5 and isinstance(node[5], (int, float)) and node[5] > 1e11:
+                    ts_ms = node[5]
+                if ts_ms is not None:
+                    taken_at = datetime.fromtimestamp(float(ts_ms) / 1000.0, tz=timezone.utc).isoformat()
+                else:
+                    taken_at = (now - timedelta(seconds=idx)).isoformat()
+                ext = ".mp4" if is_video else ".jpg"
+                out.append(
+                    {
+                        "id": media_id,
+                        "base_url": base_url,
+                        "video_url": video_url,
+                        "media_type": "video" if is_video else "image",
+                        "width": width,
+                        "height": height,
+                        "filename": f"gphoto_{idx + 1}{ext}",
+                        "title": "",
+                        "taken_at": taken_at,
+                        "sort_index": idx,
+                    }
+                )
+            return
+
+        for child in node:
+            if isinstance(child, list):
+                self._walk_data_entries(child, out, seen_ids, now)
+
+    def _detect_video_info(self, item_node: list[Any]) -> tuple[str, bool]:
+        """Inspect nested Google Photos item metadata for video markers or stream URLs."""
+        video_url = ""
+        is_video = False
+
+        def _scan(obj: Any) -> None:
+            nonlocal video_url, is_video
+            if isinstance(obj, str):
+                if "video-downloads.googleusercontent.com" in obj or "redirector.googlevideo.com" in obj:
+                    video_url = obj
+                    is_video = True
+                elif obj.lower().startswith("video/"):
+                    is_video = True
+            elif isinstance(obj, dict):
+                # Google Photos often attaches video metadata under numeric key "76647426"
+                if "76647426" in obj:
+                    is_video = True
+                for v in obj.values():
+                    _scan(v)
+            elif isinstance(obj, list):
+                for v in obj:
+                    _scan(v)
+
+        _scan(item_node[1:])
+        return video_url, is_video
+
+    def download_image(self, base_url: str, target_w: int, target_h: int) -> bytes:
+        candidates = [f"{base_url}=w{target_w}-h{target_h}", f"{base_url}=d"]
+        last_exc: Exception | None = None
+        for target in candidates:
+            try:
+                self._throttle()
+                resp = self.session.get(target, timeout=self.timeout)
+                resp.raise_for_status()
+                return resp.content
+            except Exception as exc:
+                last_exc = exc
+        assert last_exc is not None
+        raise last_exc
+
+    def download_video(self, base_url: str, video_url: str = "") -> bytes | None:
+        candidates: list[str] = []
+        if video_url:
+            candidates.append(video_url)
+        candidates.extend([f"{base_url}=m22", f"{base_url}=m18", f"{base_url}=dv"])
+        for target in candidates:
+            try:
+                self._throttle()
+                resp = self.session.get(target, timeout=max(30, self.timeout))
+                if resp.status_code != 200:
+                    continue
+                ctype = (resp.headers.get("Content-Type") or "").lower()
+                if "video/" in ctype or "octet-stream" in ctype or (len(resp.content) > 12 and b"ftyp" in resp.content[:32]):
+                    return resp.content
+            except Exception:
+                continue
+        return None
+
+
+class GooglePhotosSource:
+    """Syncs photos & videos from a public Google Photos shared album link."""
+
+    def __init__(self, album_url: str) -> None:
+        self.album_url = album_url
+
+    def sync(
+        self,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        progress_cb: Any = None,
+    ) -> dict[str, Any]:
+        url = (self.album_url or cfg["source"].get("google_photos_url") or "").strip()
+        if not url:
+            raise ValueError("No Google Photos shared album URL configured.")
+
+        def _emit(phase: str, current: int, total: int, message: str) -> None:
+            if progress_cb:
+                try:
+                    progress_cb({"phase": phase, "current": current, "total": total, "message": message})
+                except Exception:
+                    pass
+
+        delay = float(cfg["source"].get("request_delay_seconds", 1.5))
+        client = GooglePhotosClient(request_delay=delay)
+        _emit("connecting", 0, 0, "Opening Google Photos shared album...")
+        album_info = client.list_album_items(url)
+        album_title = album_info["album_title"]
+        remote_items = album_info["items"]
+
+        include_videos = cfg.get("slideshow", {}).get("include_videos", True)
+        if not include_videos:
+            remote_items = [it for it in remote_items if it.get("media_type") != "video"]
+
+        max_photos = int(cfg["source"].get("max_photos", 100))
+        if max_photos > 0 and len(remote_items) > max_photos:
+            remote_items.sort(key=lambda p: p["taken_at"], reverse=True)
+            remote_items = remote_items[:max_photos]
+
+        to_fetch = sum(1 for item in remote_items if not cache.has_photo(f"gphoto:{item['id']}"))
+        if to_fetch > 0:
+            _emit("downloading", 0, to_fetch, f"Downloading '{album_title}' (0 of {to_fetch})...")
+
+        synced_at = datetime.now(timezone.utc).isoformat()
+        cache_cfg = cfg["cache"]
+        target_w, target_h = _effective_target_size(cfg)
+        keep_ids: set[str] = set()
+        added = 0
+
+        for item in remote_items:
+            photo_id = f"gphoto:{item['id']}"
+            keep_ids.add(photo_id)
+            if cache.has_photo(photo_id):
+                continue
+
+            meta = CachedPhotoInput(
+                photo_id=photo_id,
+                source="google_photos",
+                filename=item["filename"],
+                title=item["title"] or album_title,
+                taken_at=item["taken_at"],
+                sort_index=item["sort_index"],
+            )
+            if item.get("media_type") == "video":
+                vid_bytes = client.download_video(item["base_url"], item.get("video_url", ""))
+                if vid_bytes:
+                    cache.store_video_bytes(meta, vid_bytes, synced_at=synced_at, ext=".mp4")
+                else:
+                    # Fallback to high-res video poster image if Google gates video download
+                    logger.warning("Google Photos video %s stream unavailable; caching still preview image", item["id"])
+                    img_bytes = client.download_image(item["base_url"], target_w, target_h)
+                    cache.store_image_bytes(
+                        meta,
+                        img_bytes,
+                        synced_at=synced_at,
+                        target_width=target_w,
+                        target_height=target_h,
+                        jpeg_quality=cache_cfg["jpeg_quality"],
+                    )
+            else:
+                img_bytes = client.download_image(item["base_url"], target_w, target_h)
+                cache.store_image_bytes(
+                    meta,
+                    img_bytes,
+                    synced_at=synced_at,
+                    target_width=target_w,
+                    target_height=target_h,
+                    jpeg_quality=cache_cfg["jpeg_quality"],
+                )
+            added += 1
+            _emit("downloading", added, to_fetch, f"Downloading '{album_title}' ({added} of {to_fetch})...")
+
+        removed = cache.replace_source_set("google_photos", keep_ids)
+        return {
+            "source": "google_photos",
+            "album": album_title,
+            "added": added,
+            "removed": removed,
+            "total": len(keep_ids),
+        }
+
+
+_ICLOUD_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def extract_icloud_shared_token(raw_url: str) -> str:
+    """Extract the iCloud Shared Album token from a public website link or bare token."""
+    raw = (raw_url or "").strip()
+    if not raw:
+        raise ValueError("Apple iCloud Shared Album URL is required.")
+    if "://" in raw or "icloud.com" in raw.lower():
+        url = raw if raw.startswith(("http://", "https://")) else ("https://" + raw)
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        if host not in ("icloud.com", "www.icloud.com"):
+            raise ValueError(
+                "URL must be an Apple iCloud Shared Album link (https://www.icloud.com/sharedalbum/#...)."
+            )
+        token = (parsed.fragment or "").strip().split("?")[0].split("/")[0]
+        if not token:
+            parts = [p for p in parsed.path.split("/") if p]
+            if parts and parts[-1].lower() != "sharedalbum":
+                token = parts[-1]
+    else:
+        token = raw.lstrip("#").split("?")[0].strip()
+
+    if not re.match(r"^[A-Za-z0-9]{8,64}$", token):
+        raise ValueError(
+            "Could not extract a valid iCloud Shared Album token. Copy the full Public Website URL (https://www.icloud.com/sharedalbum/#...)."
+        )
+    return token
+
+
+def _icloud_initial_partition(token: str) -> int:
+    """Compute Apple iCloud sharedstreams shard number from token prefix."""
+    def _b62(ch: str) -> int:
+        idx = _ICLOUD_BASE62.find(ch)
+        return idx if idx >= 0 else 0
+
+    if len(token) >= 3:
+        if token[0] == "A":
+            part = _b62(token[1])
+        else:
+            part = _b62(token[1]) * 62 + _b62(token[2])
+        if 1 <= part <= 250:
+            return part
+    return 1
+
+
+class ApplePhotosClient:
+    """Fetches photos & videos from an Apple iCloud Shared Album Public Website."""
+
+    USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+
+    def __init__(
+        self,
+        timeout: int = 25,
+        session: requests.Session | None = None,
+        request_delay: float = 1.0,
+        sleep_fn: Any = None,
+    ) -> None:
+        self.timeout = timeout
+        self.session = session or requests.Session()
+        self.request_delay = max(0.0, float(request_delay))
+        self.sleep_fn = sleep_fn or time.sleep
+        self._last_request_at: float | None = None
+        self.session.headers.setdefault("User-Agent", self.USER_AGENT)
+
+    def _throttle(self) -> None:
+        if self.request_delay <= 0:
+            self._last_request_at = time.monotonic()
+            return
+        now = time.monotonic()
+        if self._last_request_at is not None:
+            elapsed = now - self._last_request_at
+            if elapsed < self.request_delay:
+                self.sleep_fn(self.request_delay - elapsed)
+        self._last_request_at = time.monotonic()
+
+    def _post_sharedstream(
+        self, host: str, token: str, endpoint: str, body: dict[str, Any]
+    ) -> tuple[str, dict[str, Any]]:
+        cur_host = host
+        for _ in range(4):
+            url = f"https://{cur_host}/{token}/sharedstreams/{endpoint}"
+            resp = self.session.post(
+                url,
+                json=body,
+                headers={"Content-Type": "text/plain", "Origin": "https://www.icloud.com", "Referer": "https://www.icloud.com/"},
+                timeout=self.timeout,
+            )
+            if resp.status_code == 330:
+                next_host = resp.headers.get("X-Apple-MMe-Host") or ""
+                if not next_host:
+                    try:
+                        next_host = str((resp.json() or {}).get("X-Apple-MMe-Host") or "")
+                    except Exception:
+                        next_host = ""
+                if next_host:
+                    cur_host = next_host.strip()
+                    continue
+            if resp.status_code == 404:
+                raise RuntimeError(
+                    "Apple iCloud Shared Album not found (HTTP 404). Make sure 'Public Website' is turned ON for this Shared Album."
+                )
+            resp.raise_for_status()
+            data = resp.json()
+            if not isinstance(data, dict):
+                raise RuntimeError("Unexpected response from Apple iCloud sharedstreams API.")
+            return cur_host, data
+        raise RuntimeError("Too many iCloud shard redirects while connecting to Apple Shared Album.")
+
+    def list_album_items(self, album_url: str) -> dict[str, Any]:
+        """Fetch album metadata and signed CDN asset URLs for an iCloud Shared Album."""
+        token = extract_icloud_shared_token(album_url)
+        part = _icloud_initial_partition(token)
+        host = f"p{part:02d}-sharedstreams.icloud.com"
+
+        host, stream = self._post_sharedstream(host, token, "webstream", {"streamCtag": None})
+        album_title = str(stream.get("streamName") or "Apple Shared Album").strip()
+        raw_photos = stream.get("photos") or []
+        if not isinstance(raw_photos, list) or not raw_photos:
+            raise RuntimeError("This Apple iCloud Shared Album currently has no photos or videos.")
+
+        selected_entries: list[dict[str, Any]] = []
+        guids: list[str] = []
+        now = datetime.now(timezone.utc)
+
+        for idx, p in enumerate(raw_photos):
+            if not isinstance(p, dict):
+                continue
+            guid = str(p.get("photoGuid") or "").strip()
+            derivs = p.get("derivatives")
+            if not guid or not isinstance(derivs, dict) or not derivs:
+                continue
+
+            is_video = str(p.get("mediaAssetType") or "").lower() == "video"
+            chosen_checksum = ""
+            fallback_checksum = ""
+            width = 0
+            height = 0
+
+            if is_video:
+                # Prefer 720p -> 360p -> largest non-poster derivative
+                preferred_keys = ("720p", "360p")
+                chosen_deriv = None
+                for pk in preferred_keys:
+                    if isinstance(derivs.get(pk), dict) and derivs[pk].get("checksum"):
+                        chosen_deriv = derivs[pk]
+                        break
+                if chosen_deriv is None:
+                    non_poster = [
+                        d for k, d in derivs.items()
+                        if k != "PosterFrame" and isinstance(d, dict) and d.get("checksum")
+                    ]
+                    if non_poster:
+                        chosen_deriv = max(non_poster, key=lambda d: int(d.get("fileSize") or 0))
+                if chosen_deriv:
+                    chosen_checksum = str(chosen_deriv["checksum"])
+                    width = int(chosen_deriv.get("width") or 0)
+                    height = int(chosen_deriv.get("height") or 0)
+                poster = derivs.get("PosterFrame")
+                if isinstance(poster, dict) and poster.get("checksum"):
+                    fallback_checksum = str(poster["checksum"])
+            else:
+                valid_derivs = [d for d in derivs.values() if isinstance(d, dict) and d.get("checksum")]
+                if valid_derivs:
+                    best = max(
+                        valid_derivs,
+                        key=lambda d: (int(d.get("width") or 0) * int(d.get("height") or 0), int(d.get("fileSize") or 0)),
+                    )
+                    chosen_checksum = str(best["checksum"])
+                    width = int(best.get("width") or 0)
+                    height = int(best.get("height") or 0)
+
+            if not chosen_checksum and fallback_checksum:
+                chosen_checksum = fallback_checksum
+                is_video = False
+            if not chosen_checksum:
+                continue
+
+            taken_at = str(p.get("dateCreated") or "").strip() or (now - timedelta(seconds=idx)).isoformat()
+            caption = str(p.get("caption") or "").strip()
+            ext = ".mp4" if is_video else ".jpg"
+            guids.append(guid)
+            selected_entries.append(
+                {
+                    "id": guid,
+                    "checksum": chosen_checksum,
+                    "fallback_checksum": fallback_checksum,
+                    "media_type": "video" if is_video else "image",
+                    "width": width,
+                    "height": height,
+                    "filename": f"icloud_{idx + 1}{ext}",
+                    "title": caption or album_title,
+                    "taken_at": taken_at,
+                    "sort_index": idx,
+                }
+            )
+
+        # Resolve signed CDN download URLs in batches of 100
+        url_map: dict[str, str] = {}
+        for start in range(0, len(guids), 100):
+            batch = guids[start : start + 100]
+            host, assets = self._post_sharedstream(host, token, "webasseturls", {"photoGuids": batch})
+            asset_items = assets.get("items") or {}
+            if isinstance(asset_items, dict):
+                for checksum, meta in asset_items.items():
+                    if not isinstance(meta, dict):
+                        continue
+                    loc = str(meta.get("url_location") or "").strip()
+                    path = str(meta.get("url_path") or "").strip()
+                    if loc and path:
+                        scheme = "https" if not loc.startswith("http") else ""
+                        url_map[str(checksum)] = f"{scheme}://{loc}{path}" if scheme else f"{loc}{path}"
+
+        resolved_items: list[dict[str, Any]] = []
+        for entry in selected_entries:
+            dl_url = url_map.get(entry["checksum"], "")
+            fb_url = url_map.get(entry["fallback_checksum"], "") if entry["fallback_checksum"] else ""
+            if not dl_url and fb_url:
+                dl_url = fb_url
+                entry["media_type"] = "image"
+            if not dl_url:
+                continue
+            entry["url"] = dl_url
+            entry["fallback_url"] = fb_url
+            resolved_items.append(entry)
+
+        return {
+            "token": token,
+            "album_title": album_title,
+            "items": resolved_items,
+        }
+
+    def download_asset(self, url: str) -> bytes:
+        self._throttle()
+        resp = self.session.get(url, timeout=max(30, self.timeout))
+        resp.raise_for_status()
+        return resp.content
+
+
+class ApplePhotosSource:
+    """Syncs photos & videos from an Apple iCloud Shared Album Public Website."""
+
+    def __init__(self, album_url: str) -> None:
+        self.album_url = album_url
+
+    def sync(
+        self,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        progress_cb: Any = None,
+    ) -> dict[str, Any]:
+        url = (self.album_url or cfg["source"].get("apple_photos_url") or "").strip()
+        if not url:
+            raise ValueError("No Apple iCloud Shared Album URL configured.")
+
+        def _emit(phase: str, current: int, total: int, message: str) -> None:
+            if progress_cb:
+                try:
+                    progress_cb({"phase": phase, "current": current, "total": total, "message": message})
+                except Exception:
+                    pass
+
+        delay = float(cfg["source"].get("request_delay_seconds", 1.5))
+        client = ApplePhotosClient(request_delay=delay)
+        _emit("connecting", 0, 0, "Connecting to Apple iCloud Shared Album...")
+        album_info = client.list_album_items(url)
+        token = album_info["token"]
+        album_title = album_info["album_title"]
+        remote_items = album_info["items"]
+
+        include_videos = cfg.get("slideshow", {}).get("include_videos", True)
+        if not include_videos:
+            remote_items = [it for it in remote_items if it.get("media_type") != "video"]
+
+        max_photos = int(cfg["source"].get("max_photos", 100))
+        if max_photos > 0 and len(remote_items) > max_photos:
+            remote_items.sort(key=lambda p: p["taken_at"], reverse=True)
+            remote_items = remote_items[:max_photos]
+
+        to_fetch = sum(1 for item in remote_items if not cache.has_photo(f"apple:{token}:{item['id']}"))
+        if to_fetch > 0:
+            _emit("downloading", 0, to_fetch, f"Downloading '{album_title}' (0 of {to_fetch})...")
+
+        synced_at = datetime.now(timezone.utc).isoformat()
+        cache_cfg = cfg["cache"]
+        target_w, target_h = _effective_target_size(cfg)
+        keep_ids: set[str] = set()
+        added = 0
+
+        for item in remote_items:
+            photo_id = f"apple:{token}:{item['id']}"
+            keep_ids.add(photo_id)
+            if cache.has_photo(photo_id):
+                continue
+
+            raw_bytes = client.download_asset(item["url"])
+            meta = CachedPhotoInput(
+                photo_id=photo_id,
+                source="apple_photos",
+                filename=item["filename"],
+                title=item["title"],
+                taken_at=item["taken_at"],
+                sort_index=item["sort_index"],
+            )
+            if item.get("media_type") == "video":
+                url_ext = Path(item["url"].split("?")[0]).suffix.lower()
+                ext = url_ext if url_ext in VIDEO_EXTENSIONS else ".mp4"
+                cache.store_video_bytes(meta, raw_bytes, synced_at=synced_at, ext=ext)
+            else:
+                cache.store_image_bytes(
+                    meta,
+                    raw_bytes,
+                    synced_at=synced_at,
+                    target_width=target_w,
+                    target_height=target_h,
+                    jpeg_quality=cache_cfg["jpeg_quality"],
+                )
+            added += 1
+            _emit("downloading", added, to_fetch, f"Downloading '{album_title}' ({added} of {to_fetch})...")
+
+        removed = cache.replace_source_set("apple_photos", keep_ids)
+        return {
+            "source": "apple_photos",
+            "album": album_title,
             "added": added,
             "removed": removed,
             "total": len(keep_ids),

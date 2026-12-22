@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>NixFrame Touch Control</title>
+  <title>RasPixture Touch Control</title>
   <style>
     :root {
       --bg: #0f131a;
@@ -391,7 +391,7 @@
     <header class="topbar">
       <div class="topbar-left">
         <a class="tbtn" id="btn-back-display" href="/display">&#8249; Slideshow</a>
-        <div class="topbar-title">NixFrame Touch</div>
+        <div class="topbar-title">RasPixture Touch</div>
       </div>
       <div class="topbar-right">
         <button class="tbtn" id="btn-toggle-osk" type="button">&#9000; Keys</button>
@@ -429,7 +429,7 @@
         <div class="sec-title">Remote Web Control (Phone / PC Option)</div>
         <div class="card">
           <div style="font-size:0.92rem;color:var(--muted);line-height:1.45;">
-            You can also control NixFrame from any phone or computer on the same Wi-Fi/LAN:
+            You can also control RasPixture from any phone or computer on the same Wi-Fi/LAN:
           </div>
           <div id="ov-remote-urls"></div>
           <div id="ov-pw-note" style="margin-top:10px;font-size:0.86rem;color:#ffd080;"></div>
@@ -452,6 +452,8 @@
           <div class="chip-grid" id="src-mode-chips">
             <button class="chip" type="button" data-val="demo">Demo Art</button>
             <button class="chip" type="button" data-val="nixplay">Nixplay Cloud</button>
+            <button class="chip" type="button" data-val="google_photos">Google Photos</button>
+            <button class="chip" type="button" data-val="apple_photos">Apple Photos</button>
             <button class="chip" type="button" data-val="local">Local Folder</button>
           </div>
         </div>
@@ -460,6 +462,26 @@
           <div class="field">
             <label for="t-local-dir">Local Media Directory</label>
             <input type="text" id="t-local-dir" placeholder="data/local_photos" />
+          </div>
+        </div>
+
+        <div class="card hidden" id="src-google-card">
+          <div class="field">
+            <label for="t-gp-url">Google Photos Shared Album URL</label>
+            <input type="text" id="t-gp-url" placeholder="https://photos.app.goo.gl/..." />
+          </div>
+          <div style="font-size:0.84rem;color:var(--muted);line-height:1.45;">
+            In Google Photos, open an album &rarr; Share &rarr; Create link, then paste the <code>photos.app.goo.gl</code> URL here.
+          </div>
+        </div>
+
+        <div class="card hidden" id="src-apple-card">
+          <div class="field">
+            <label for="t-ap-url">Apple iCloud Shared Album URL</label>
+            <input type="text" id="t-ap-url" placeholder="https://www.icloud.com/sharedalbum/#..." />
+          </div>
+          <div style="font-size:0.84rem;color:var(--muted);line-height:1.45;">
+            In Apple Photos, open a Shared Album &rarr; turn ON Public Website &rarr; Copy Link, then paste the <code>icloud.com/sharedalbum/#...</code> URL here.
           </div>
         </div>
 
@@ -659,7 +681,7 @@
         <div class="card">
           <div class="field">
             <label for="t-pw-current">Current Admin Password</label>
-            <input type="password" id="t-pw-current" placeholder="Default: nixframe" />
+            <input type="password" id="t-pw-current" placeholder="Default: raspixture" />
           </div>
           <div class="field">
             <label for="t-pw-new">New Password (min 6 chars)</label>
@@ -820,6 +842,8 @@
     function updateSourceCards() {
       $("src-local-card").classList.toggle("hidden", stateValues.mode !== "local");
       $("src-nixplay-card").classList.toggle("hidden", stateValues.mode !== "nixplay");
+      $("src-google-card").classList.toggle("hidden", stateValues.mode !== "google_photos");
+      $("src-apple-card").classList.toggle("hidden", stateValues.mode !== "apple_photos");
     }
 
     function setTouchOrientation(orient) {
@@ -854,6 +878,8 @@
       $("t-np-password").value = cfg.source.nixplay_password || "";
       $("t-np-album").value = cfg.source.nixplay_album || "";
       $("t-np-cookie").value = cfg.source.nixplay_session_cookie || "";
+      $("t-gp-url").value = cfg.source.google_photos_url || "";
+      $("t-ap-url").value = cfg.source.apple_photos_url || "";
 
       $("t-dur-val").textContent = `${stateValues.duration}s`;
       $("t-transition").value = cfg.slideshow.transition || "crossfade";
@@ -896,7 +922,7 @@
       const urls = Array.isArray(st.urls) ? st.urls : [];
       $("ov-remote-urls").innerHTML = urls.map((u) => `<div class="url-box">${u}</div>`).join("");
       $("ov-pw-note").textContent = st.is_default_password
-        ? "Default remote password is 'nixframe' (can be changed from the Web UI)."
+        ? "Default remote password is 'raspixture' (can be changed from the Web UI)."
         : "Remote Web UI is protected by your custom admin password.";
     }
 
@@ -920,6 +946,8 @@
           nixplay_password: $("t-np-password").value,
           nixplay_session_cookie: $("t-np-cookie").value.trim(),
           nixplay_album: $("t-np-album").value.trim(),
+          google_photos_url: $("t-gp-url").value.trim(),
+          apple_photos_url: $("t-ap-url").value.trim(),
         },
         slideshow: {
           orientation: stateValues.orientation,

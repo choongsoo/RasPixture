@@ -1,13 +1,13 @@
 [Unit]
-Description=NixFrame Digital Photo Frame Service
+Description=RasPixture Digital Photo Frame Service
 After=network-online.target avahi-daemon.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=pi
-WorkingDirectory=/opt/nixframe
-ExecStart=/opt/nixframe/.venv/bin/python /opt/nixframe/main.py
+WorkingDirectory=/opt/raspixture
+ExecStart=/opt/raspixture/.venv/bin/python /opt/raspixture/main.py
 Restart=always
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1

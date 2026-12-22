@@ -19,14 +19,14 @@ import requests
 
 from . import __version__
 
-logger = logging.getLogger("nixframe.updater")
+logger = logging.getLogger("raspixture.updater")
 
 GITHUB_API_BASE = "https://api.github.com"
-USER_AGENT = f"NixFrame/{__version__} (+https://github.com)"
+USER_AGENT = f"RasPixture/{__version__} (+https://github.com)"
 
 # Code paths managed by the updater (data/, .venv/, and .git/ are NEVER touched)
 MANAGED_FILES = ("main.py", "requirements.txt", "README.md", ".gitignore")
-MANAGED_DIRS = ("nixframe", "static", "deploy", "tests")
+MANAGED_DIRS = ("raspixture", "static", "deploy", "tests")
 PRESERVED_RELATIVE_PATHS = {
     "deploy/launch_kiosk.sh",
 }
@@ -150,38 +150,38 @@ def _safe_extract_tarball(tar_path: Path, dest_dir: Path) -> Path:
 
 
 def trigger_service_restart() -> tuple[bool, str]:
-    """Restart nixframe.service cleanly on Linux/Raspberry Pi."""
+    """Restart raspixture.service cleanly on Linux/Raspberry Pi."""
     if platform.system() != "Linux":
         return (
             False,
-            "Update installed. Restart NixFrame manually to load the new version (automatic service restart is used on Raspberry Pi / systemd).",
+            "Update installed. Restart RasPixture manually to load the new version (automatic service restart is used on Raspberry Pi / systemd).",
         )
 
     candidates: list[list[str]] = []
     if hasattr(os, "geteuid") and os.geteuid() == 0:
         if shutil.which("systemctl"):
-            candidates.append(["systemctl", "restart", "nixframe.service"])
+            candidates.append(["systemctl", "restart", "raspixture.service"])
     else:
         if shutil.which("sudo") and shutil.which("systemctl"):
-            candidates.append(["sudo", "-n", "systemctl", "restart", "nixframe.service"])
+            candidates.append(["sudo", "-n", "systemctl", "restart", "raspixture.service"])
         if shutil.which("systemctl"):
-            candidates.append(["systemctl", "restart", "nixframe.service"])
+            candidates.append(["systemctl", "restart", "raspixture.service"])
 
     for cmd in candidates:
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
             if res.returncode == 0:
-                return (True, "Restarting NixFrame service...")
+                return (True, "Restarting RasPixture service...")
         except Exception:
             pass
 
     if os.environ.get("INVOCATION_ID"):
         # Running under systemd (Restart=always): clean exit triggers automatic restart
-        return (True, "Exiting cleanly so systemd restarts NixFrame...")
+        return (True, "Exiting cleanly so systemd restarts RasPixture...")
 
     return (
         False,
-        "Update installed, but automatic systemd restart is not configured. Restart nixframe.service to apply.",
+        "Update installed, but automatic systemd restart is not configured. Restart raspixture.service to apply.",
     )
 
 
@@ -339,7 +339,7 @@ class UpdateManager:
                     "message": (
                         f"Update available: {result['latest']['display']}"
                         if result["update_available"]
-                        else "NixFrame is up to date"
+                        else "RasPixture is up to date"
                     ),
                 }
             )
@@ -520,7 +520,7 @@ class UpdateManager:
 
             _emit("installing", "Verifying archive integrity...")
             src_root = _safe_extract_tarball(tar_path, extract_dir)
-            for req_rel in ("main.py", "nixframe/server.py", "static/admin.html", "requirements.txt"):
+            for req_rel in ("main.py", "raspixture/server.py", "static/admin.html", "requirements.txt"):
                 if not (src_root / req_rel).is_file():
                     raise RuntimeError(f"Downloaded archive is missing required file '{req_rel}'.")
 
@@ -556,7 +556,7 @@ class UpdateManager:
                 if run_smoke_check:
                     _emit("installing", "Running post-update health check...")
                     smoke = subprocess.run(
-                        [sys.executable, "-c", "import nixframe.server"],
+                        [sys.executable, "-c", "import raspixture.server"],
                         cwd=str(self.base_dir),
                         capture_output=True,
                         text=True,
