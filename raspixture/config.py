@@ -120,12 +120,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
     },
     "updater": {
-        "repo": "choongsoo/RasPixture",  # "owner/repo" or GitHub URL (auto-detected from git remote origin if empty)
+        "repo": "choongsoo/RasPixture",
         "channel": "branch",  # "branch" | "releases"
         "branch": "main",
         "auto_check": True,
         "auto_update": False,
-        "check_interval_hours": 12,  # 1..168
+        "check_interval_hours": 24,  # 24 (Daily) | 168 (Weekly) | 720 (Monthly)
         "auto_update_window_only": False,  # True = only auto-install while screen is asleep
     },
 }
@@ -329,14 +329,20 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
     upd = merged["updater"]
-    upd["repo"] = str(upd.get("repo", "")).strip()[:200]
+    upd["repo"] = str(upd.get("repo", "")).strip()[:200] or DEFAULT_CONFIG["updater"]["repo"]
     if upd.get("channel") not in VALID_UPDATE_CHANNELS:
         upd["channel"] = "branch"
     branch_clean = str(upd.get("branch", "main")).strip()[:100]
     upd["branch"] = branch_clean if branch_clean and ".." not in branch_clean else "main"
     upd["auto_check"] = bool(upd.get("auto_check", True))
     upd["auto_update"] = bool(upd.get("auto_update", False))
-    upd["check_interval_hours"] = max(1, min(168, int(upd.get("check_interval_hours", 12))))
+    raw_upd_hours = int(upd.get("check_interval_hours", 24))
+    if raw_upd_hours <= 48:
+        upd["check_interval_hours"] = 24
+    elif raw_upd_hours <= 336:
+        upd["check_interval_hours"] = 168
+    else:
+        upd["check_interval_hours"] = 720
     upd["auto_update_window_only"] = bool(upd.get("auto_update_window_only", False))
 
     return merged

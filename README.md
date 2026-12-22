@@ -144,7 +144,7 @@ python3 main.py
   - **Calendar Options & Holidays:** Choose Sunday/Monday week start, adjacent days, weekend tint, week numbers, and **Highlight Holidays** across any combination of 23 countries and 6 religious/cultural traditions (plus customizable holiday color and monthly holiday name list).
   - **Weather:** Enter a city, `City, State`, ZIP code, or `lat,lon`; choose from 4 free/open-source providers (**Open-Meteo**, **MET Norway**, **NOAA / NWS**, **wttr.in**); set imperial/metric units and 1–4 hour refresh frequency; test live before saving; and toggle individual current weather and 1–7 day forecast metrics (icons, conditions, temperatures, H/L, wind, humidity, US AQI).
 - **Screen Schedule & Power:** Set daily On/Off times and active weekdays, pick the Pi power backend (`auto`, `wlr-randr`, `ddcutil`, `cec`, `software`), or manually force Screen On/Off, re-show the First-Time Setup screen, or reboot the Pi.
-- **Software Updates:** Configure your public GitHub repository (`owner/repo` or URL), choose **Branch** (latest commits) or **GitHub Releases** (stable version tags), manually **Check for Updates** / **Install Update Now**, or enable **Automatic Updates** (with an option to only auto-install while the screen is asleep).
+- **Software Updates:** Manually **Check for Updates** / **Install Update Now**, view what's new in the latest release and the full update changelog ([CHANGELOG.md](CHANGELOG.md)), or enable **Automatic Updates** on a **Daily**, **Weekly**, or **Monthly** schedule (with an option to only auto-install while the screen is asleep).
 - **Security & Access:** Change the admin password, view local network URLs, or log out.
 
 #### 5. System Tab
@@ -183,12 +183,12 @@ Only **one** photo/video source can be active at a time in **Settings › Photo 
 
 ---
 
-## Software Updates (GitHub)
+## Software Updates
 
-RasPixture can update itself directly from a public GitHub repository via **Settings › Software Updates**:
+RasPixture can update itself directly from the Web UI via **Settings › Software Updates** (with zero configuration or API keys needed):
 
-1. **Zero API Keys Needed:** Uses GitHub's public REST API to check either the latest commit on a branch (e.g., `main`) or the latest GitHub Release tag (`v1.x.y`). If cloned from GitHub, the repository is auto-detected from `git remote origin`; otherwise enter `owner/repo` in Settings.
-2. **Safe Atomic Installation:** Downloads a verified GitHub tarball, checks for unsafe archive paths, backs up existing code to `data/.update_backup/`, applies the update while preserving your `data/` (settings, photo/video cache, weather/holiday caches), `.venv/`, and generated `deploy/launch_kiosk.sh`, updates `requirements.txt` if needed, and runs a Python import health check.
+1. **Built-in Changelog & Release Highlights:** Reads [CHANGELOG.md](CHANGELOG.md) so you can see exactly what each update provides before installing, and checks automatically on your chosen **Daily**, **Weekly**, or **Monthly** schedule.
+2. **Safe Atomic Installation:** Downloads a verified archive, checks for unsafe archive paths, backs up existing code to `data/.update_backup/`, applies the update while preserving your `data/` (settings, photo/video cache, weather/holiday caches), `.venv/`, and generated `deploy/launch_kiosk.sh`, updates `requirements.txt` if needed, and runs a Python import health check.
 3. **Automatic Rollback & Restart:** If dependency installation or the health check fails, RasPixture automatically restores the backup. When successful on Raspberry Pi, `raspixture.service` restarts automatically and connected `/display` kiosks reload into the updated version.
 
 ---

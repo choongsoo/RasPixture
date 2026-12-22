@@ -6,6 +6,8 @@ import asyncio
 import json
 import logging
 import socket
+import time
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -133,6 +135,7 @@ class RasPixtureApp:
         self.sync_status: dict[str, Any] = {
             "state": "idle",
             "phase": "idle",
+            "trigger": "startup",
             "current": 0,
             "total": 0,
             "percent": 0,
@@ -141,12 +144,16 @@ class RasPixtureApp:
             "last_result": None,
             "last_error": None,
         }
+        self.sync_history: deque[dict[str, Any]] = deque(maxlen=25)
+        self._next_sync_trigger: str = "startup"
         self.now_playing: dict[str, Any] = {
             "state": "waiting",
             "item": None,
             "updated_at": None,
         }
         self.live_display_info: dict[str, Any] | None = None
+        self._lan_ips_cache: tuple[float, list[str]] | None = None
+        self._image_sem = asyncio.Semaphore(2)
         self._bg_tasks: list[asyncio.Task[Any]] = []
 
     def build_web_app(self) -> web.Application:
@@ -159,6 +166,7 @@ class RasPixtureApp:
         app.router.add_get("/api/display/state", self.handle_display_state)
         app.router.add_post("/api/touch/session", self.handle_touch_session)
         app.router.add_get("/photos/thumb/{filename}", self.handle_photo_thumb)
+        app.router.add_get("/photos/blur/{filename}", self.handle_photo_blur)
         app.router.add_get("/photos/{filename}", self.handle_photo)
         app.router.add_get("/ws", self.handle_ws)
         app.router.add_get("/login", self.handle_login_page)
@@ -172,6 +180,7 @@ class RasPixtureApp:
         app.router.add_get("/api/status", self.handle_get_status)
         app.router.add_get("/api/playlist", self.handle_get_playlist)
         app.router.add_post("/api/sync", self.handle_post_sync)
+        app.router.add_post("/api/sync/history/clear", self.handle_clear_sync_history)
         app.router.add_post("/api/power", self.handle_post_power)
         app.router.add_post("/api/display/command", self.handle_display_command)
         app.router.add_post("/api/auth/password", self.handle_change_password)
@@ -235,7 +244,7 @@ class RasPixtureApp:
             try:
                 await asyncio.wait_for(self.sync_trigger.wait(), timeout=interval_secs)
             except asyncio.TimeoutError:
-                pass
+                self._next_sync_trigger = "scheduled"
 
     async def _power_loop(self) -> None:
         while True:
@@ -345,7 +354,7 @@ class RasPixtureApp:
         while True:
             cfg = self.config_store.get()
             upd_cfg = cfg["updater"]
-            interval_secs = max(3600, min(168 * 3600, int(upd_cfg.get("check_interval_hours", 12)) * 3600))
+            interval_secs = max(24 * 3600, min(720 * 3600, int(upd_cfg.get("check_interval_hours", 24)) * 3600))
             if upd_cfg.get("auto_check") and self.updater.effective_repo(upd_cfg):
                 res = await self.run_update_check(upd_cfg)
                 if upd_cfg.get("auto_update") and res.get("update_available"):
@@ -425,17 +434,21 @@ class RasPixtureApp:
                 "status": self.updater.status_payload(cfg),
             }
 
-    async def run_sync_once(self) -> dict[str, Any]:
+    async def run_sync_once(self, trigger: str | None = None) -> dict[str, Any]:
         if self.sync_lock.locked():
             return self.sync_status
 
         async with self.sync_lock:
+            eff_trigger = trigger or self._next_sync_trigger or "scheduled"
+            self._next_sync_trigger = "scheduled"
+            started_mono = time.monotonic()
             cfg = self.config_store.get()
             mode = cfg["source"]["mode"]
             self.sync_status.update(
                 {
                     "state": "syncing",
                     "phase": "starting",
+                    "trigger": eff_trigger,
                     "current": 0,
                     "total": 0,
                     "percent": 0,
@@ -455,6 +468,7 @@ class RasPixtureApp:
                     {
                         "state": "syncing",
                         "phase": str(info.get("phase", "downloading")),
+                        "trigger": eff_trigger,
                         "current": cur,
                         "total": tot,
                         "percent": pct,
@@ -466,30 +480,83 @@ class RasPixtureApp:
                     lambda s=snapshot: asyncio.create_task(self.broadcast({"type": "sync", "sync": s}))
                 )
 
+            finished_at = datetime.now(timezone.utc).isoformat()
             try:
                 result = await asyncio.to_thread(self._sync_blocking, cfg, mode, _on_progress)
-                logger.info("Sync completed (%s): %s", mode, result)
+                self.monitor.invalidate_cache_size()
+                finished_at = datetime.now(timezone.utc).isoformat()
+                elapsed = round(time.monotonic() - started_mono, 2)
+                added = int(result.get("added", 0))
+                removed = int(result.get("removed", 0))
+                total = int(result.get("total", 0))
+                added_items = [str(x) for x in (result.get("added_items") or [])[:20]]
+                album_name = str(result.get("album") or result.get("folder") or mode)
+
+                if added > 0:
+                    noun = "new item" if added == 1 else "new items"
+                    rem_part = f", removed {removed}" if removed > 0 else ""
+                    summary = f"Downloaded {added} {noun}{rem_part} ({total} total)"
+                elif removed > 0:
+                    summary = f"No new photos downloaded; removed {removed} ({total} total)"
+                else:
+                    summary = f"No new photos found — up to date ({total} total)"
+
+                logger.info("Sync completed (%s, trigger=%s): %s", mode, eff_trigger, summary)
+                self.sync_history.appendleft(
+                    {
+                        "timestamp": finished_at,
+                        "trigger": eff_trigger,
+                        "source": mode,
+                        "album": album_name,
+                        "status": "ok",
+                        "added": added,
+                        "removed": removed,
+                        "total": total,
+                        "added_items": added_items,
+                        "duration_seconds": elapsed,
+                        "message": summary,
+                    }
+                )
                 self.sync_status.update(
                     {
                         "state": "idle",
                         "phase": "idle",
+                        "trigger": eff_trigger,
                         "current": 0,
                         "total": 0,
                         "percent": 100,
-                        "message": "",
-                        "last_sync_at": datetime.now(timezone.utc).isoformat(),
+                        "message": summary,
+                        "last_sync_at": finished_at,
                         "last_result": result,
                         "last_error": None,
                     }
                 )
             except Exception as exc:
                 logger.exception("Sync failed for mode=%s", mode)
+                finished_at = datetime.now(timezone.utc).isoformat()
+                elapsed = round(time.monotonic() - started_mono, 2)
+                self.sync_history.appendleft(
+                    {
+                        "timestamp": finished_at,
+                        "trigger": eff_trigger,
+                        "source": mode,
+                        "album": mode,
+                        "status": "error",
+                        "added": 0,
+                        "removed": 0,
+                        "total": self.cache.count(mode),
+                        "added_items": [],
+                        "duration_seconds": elapsed,
+                        "message": str(exc),
+                    }
+                )
                 self.sync_status.update(
                     {
                         "state": "error",
                         "phase": "error",
+                        "trigger": eff_trigger,
                         "message": str(exc),
-                        "last_sync_at": datetime.now(timezone.utc).isoformat(),
+                        "last_sync_at": finished_at,
                         "last_error": str(exc),
                     }
                 )
@@ -498,6 +565,7 @@ class RasPixtureApp:
                 {
                     "type": "sync",
                     "sync": self.sync_status,
+                    "sync_history": list(self.sync_history),
                     "playlist": self.current_playlist(),
                 }
             )
@@ -533,13 +601,21 @@ class RasPixtureApp:
             include_videos=cfg["slideshow"].get("include_videos", True),
         )
 
+    def _cached_lan_ips(self) -> list[str]:
+        now = time.monotonic()
+        if self._lan_ips_cache is not None and (now - self._lan_ips_cache[0]) < 60.0:
+            return list(self._lan_ips_cache[1])
+        ips = detect_lan_ips()
+        self._lan_ips_cache = (now, ips)
+        return list(ips)
+
     def admin_urls(self) -> list[str]:
         cfg = self.config_store.get()
         srv = cfg["server"]
         local_host = srv.get("hostname") or socket.gethostname().split(".")[0]
         port = int(srv["port"])
         urls = [f"http://{local_host}.local:{port}"]
-        for ip in detect_lan_ips():
+        for ip in self._cached_lan_ips():
             urls.append(f"http://{ip}:{port}")
         return urls
 
@@ -573,6 +649,7 @@ class RasPixtureApp:
             "setup_completed": cfg["setup_completed"],
             "is_default_password": cfg["auth"]["is_default_password"],
             "sync": self.sync_status,
+            "sync_history": list(self.sync_history),
             "power": self.power.status(cfg["display_power"]),
             "weather": self.weather.state_payload(),
             "update": self.updater.status_payload(cfg["updater"]),
@@ -580,17 +657,28 @@ class RasPixtureApp:
             "touch": self.monitor.detect_touch_display(),
             "display_info": self.effective_display_info(),
             "cached_count": self.cache.count(cfg["source"]["mode"]),
-            "playlist_count": len(self.current_playlist()),
+            "playlist_count": self.cache.playlist_count(
+                source=cfg["source"]["mode"],
+                max_photos=cfg["source"]["max_photos"],
+                include_videos=cfg["slideshow"].get("include_videos", True),
+            ),
             "mdns_url": urls[0],
             "urls": urls,
         }
 
-    async def broadcast(self, payload: dict[str, Any]) -> None:
+    async def broadcast(
+        self,
+        payload: dict[str, Any],
+        exclude: web.WebSocketResponse | None = None,
+    ) -> None:
         if not self.websockets:
+            return
+        targets = [ws for ws in list(self.websockets) if ws is not exclude]
+        if not targets:
             return
         msg = json.dumps(payload)
         dead: list[web.WebSocketResponse] = []
-        for ws in list(self.websockets):
+        for ws in targets:
             try:
                 await ws.send_str(msg)
             except Exception:
@@ -682,11 +770,23 @@ class RasPixtureApp:
 
     async def handle_photo_thumb(self, request: web.Request) -> web.Response:
         filename = Path(request.match_info["filename"]).name
-        thumb_path = await asyncio.to_thread(self.cache.get_thumbnail_path, filename)
+        async with self._image_sem:
+            thumb_path = await asyncio.to_thread(self.cache.get_thumbnail_path, filename)
         if thumb_path is None or not thumb_path.is_file():
             raise web.HTTPNotFound()
         return web.FileResponse(
             thumb_path,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    async def handle_photo_blur(self, request: web.Request) -> web.Response:
+        filename = Path(request.match_info["filename"]).name
+        async with self._image_sem:
+            blur_path = await asyncio.to_thread(self.cache.get_blur_bg_path, filename)
+        if blur_path is None or not blur_path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(
+            blur_path,
             headers={"Cache-Control": "public, max-age=86400"},
         )
 
@@ -776,6 +876,7 @@ class RasPixtureApp:
                     "last_error": None,
                 }
             )
+            self._next_sync_trigger = "config"
             self.sync_trigger.set()
 
         weather_changed = (
@@ -858,8 +959,22 @@ class RasPixtureApp:
         )
 
     async def handle_post_sync(self, request: web.Request) -> web.Response:
-        self.sync_trigger.set()
-        return web.json_response({"queued": True, "status": self.sync_status})
+        already_running = self.sync_lock.locked()
+        if not already_running:
+            self._next_sync_trigger = "manual"
+            self.sync_trigger.set()
+        return web.json_response(
+            {
+                "queued": not already_running,
+                "already_running": already_running,
+                "status": self.sync_status,
+                "sync_history": list(self.sync_history),
+            }
+        )
+
+    async def handle_clear_sync_history(self, request: web.Request) -> web.Response:
+        self.sync_history.clear()
+        return web.json_response({"ok": True, "sync_history": []})
 
     async def handle_post_power(self, request: web.Request) -> web.Response:
         body = await request.json()
@@ -1182,12 +1297,15 @@ class RasPixtureApp:
                     except json.JSONDecodeError:
                         continue
                     if isinstance(data, dict) and data.get("type") == "now_playing":
+                        prev_key = (self.now_playing.get("state"), self.now_playing.get("item"))
                         np = self._update_now_playing(data)
-                        await self.broadcast({"type": "now_playing", "now_playing": np})
+                        if (np.get("state"), np.get("item")) != prev_key:
+                            await self.broadcast({"type": "now_playing", "now_playing": np}, exclude=ws)
                     elif isinstance(data, dict) and data.get("type") == "display_info":
+                        prev_di = self.live_display_info
                         di = self._update_display_info(data)
-                        if di is not None:
-                            await self.broadcast({"type": "display_info", "display_info": di})
+                        if di is not None and di != prev_di:
+                            await self.broadcast({"type": "display_info", "display_info": di}, exclude=ws)
         finally:
             self.websockets.discard(ws)
 

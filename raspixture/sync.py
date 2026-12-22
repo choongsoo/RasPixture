@@ -72,6 +72,7 @@ class DemoSource:
         target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
+        added_items: list[str] = []
 
         for idx, (title, size, c1, c2, subtitle) in enumerate(self.SAMPLE_SPECS):
             photo_id = f"demo:{idx}:{title.lower().replace(' ', '-')}"
@@ -97,9 +98,11 @@ class DemoSource:
                 jpeg_quality=cache_cfg["jpeg_quality"],
             )
             added += 1
+            if len(added_items) < 20:
+                added_items.append(title)
 
         removed = cache.replace_source_set("demo", keep_ids)
-        return {"source": "demo", "added": added, "removed": removed, "total": len(keep_ids)}
+        return {"source": "demo", "added": added, "removed": removed, "total": len(keep_ids), "added_items": added_items}
 
     def _render_card(
         self,
@@ -176,6 +179,7 @@ class LocalFolderSource:
         target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
+        added_items: list[str] = []
 
         for idx, path in enumerate(files):
             stat = path.stat()
@@ -204,6 +208,8 @@ class LocalFolderSource:
                     jpeg_quality=cache_cfg["jpeg_quality"],
                 )
             added += 1
+            if len(added_items) < 20:
+                added_items.append(path.name)
 
         removed = cache.replace_source_set("local", keep_ids)
         return {
@@ -212,6 +218,7 @@ class LocalFolderSource:
             "added": added,
             "removed": removed,
             "total": len(keep_ids),
+            "added_items": added_items,
         }
 
 
@@ -813,6 +820,7 @@ class NixplaySource:
         target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
+        added_items: list[str] = []
 
         for item in remote_photos:
             photo_id = f"nixplay:{album_id}:{item['id']}"
@@ -845,6 +853,8 @@ class NixplaySource:
                         jpeg_quality=cache_cfg["jpeg_quality"],
                     )
                 added += 1
+                if len(added_items) < 20:
+                    added_items.append(item.get("title") or item.get("filename") or item["id"])
                 _emit("downloading", added, to_fetch, f"Downloading '{target_album}' ({added} of {to_fetch})...")
                 if added % 10 == 0 or added == to_fetch:
                     logger.info("Nixplay sync progress: %d/%d new photos cached", added, to_fetch)
@@ -861,6 +871,7 @@ class NixplaySource:
             "added": added,
             "removed": removed,
             "total": len(keep_ids),
+            "added_items": added_items,
         }
 
 
@@ -1149,6 +1160,7 @@ class GooglePhotosSource:
         target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
+        added_items: list[str] = []
 
         for item in remote_items:
             photo_id = f"gphoto:{item['id']}"
@@ -1191,6 +1203,8 @@ class GooglePhotosSource:
                     jpeg_quality=cache_cfg["jpeg_quality"],
                 )
             added += 1
+            if len(added_items) < 20:
+                added_items.append(item.get("title") or item.get("filename") or item["id"])
             _emit("downloading", added, to_fetch, f"Downloading '{album_title}' ({added} of {to_fetch})...")
 
         removed = cache.replace_source_set("google_photos", keep_ids)
@@ -1200,6 +1214,7 @@ class GooglePhotosSource:
             "added": added,
             "removed": removed,
             "total": len(keep_ids),
+            "added_items": added_items,
         }
 
 
@@ -1492,6 +1507,7 @@ class ApplePhotosSource:
         target_w, target_h = _effective_target_size(cfg)
         keep_ids: set[str] = set()
         added = 0
+        added_items: list[str] = []
 
         for item in remote_items:
             photo_id = f"apple:{token}:{item['id']}"
@@ -1522,6 +1538,8 @@ class ApplePhotosSource:
                     jpeg_quality=cache_cfg["jpeg_quality"],
                 )
             added += 1
+            if len(added_items) < 20:
+                added_items.append(item.get("title") or item.get("filename") or item["id"])
             _emit("downloading", added, to_fetch, f"Downloading '{album_title}' ({added} of {to_fetch})...")
 
         removed = cache.replace_source_set("apple_photos", keep_ids)
@@ -1531,4 +1549,5 @@ class ApplePhotosSource:
             "added": added,
             "removed": removed,
             "total": len(keep_ids),
+            "added_items": added_items,
         }

@@ -653,17 +653,14 @@
       inset: 0;
       overflow: hidden;
       opacity: 0;
-      will-change: transform, opacity, filter;
       backface-visibility: hidden;
     }
 
     .slide-bg {
       position: absolute;
-      inset: -40px;
+      inset: 0;
       background-position: center;
       background-size: cover;
-      filter: blur(28px) brightness(0.55) saturate(1.2);
-      transform: scale(1.08);
       display: none;
     }
 
@@ -695,6 +692,7 @@
       100% { transform: scale(1.1) translate3d(-1.5%, -1%, 0); }
     }
     .ken-burns-active .slide-img {
+      will-change: transform;
       animation: kenBurnsAnim var(--slide-duration, 10s) ease-in-out forwards;
     }
 
@@ -738,12 +736,10 @@
       letter-spacing: 0.04em;
     }
 
-    /* Style: Frosted Pill */
+    /* Style: Frosted Pill (solid translucent scrim to avoid expensive Pi backdrop-filter blur) */
     #clock.style-pill {
-      background: rgba(12, 16, 24, 0.48);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(12, 16, 24, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       padding: 12px 20px;
       border-radius: 16px;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -805,9 +801,8 @@
       left: 32px;
       bottom: 24px;
       z-index: 20;
-      color: rgba(255, 255, 255, 0.88);
-      background: rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(8px);
+      color: rgba(255, 255, 255, 0.92);
+      background: rgba(10, 14, 22, 0.68);
       padding: 8px 14px;
       border-radius: 10px;
       font-size: 15px;
@@ -1089,9 +1084,8 @@
       flex-wrap: wrap;
     }
     .touch-meta-pill {
-      background: rgba(16, 22, 32, 0.78);
-      backdrop-filter: blur(12px);
-      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(16, 22, 32, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 12px;
       padding: 10px 14px;
       color: #edf2fb;
@@ -1121,8 +1115,7 @@
       align-items: center;
       justify-content: center;
       padding: 24px;
-      background: rgba(6, 9, 14, 0.82);
-      backdrop-filter: blur(10px);
+      background: rgba(6, 9, 14, 0.88);
     }
     #touch-reboot-modal.visible { display: flex; }
     .touch-modal-card {
@@ -1582,27 +1575,39 @@
       cwDividerEl.style.display = (calOn && weatherOn) ? "block" : "none";
     }
 
-    function updatePanelDateTime() {
+    let lastPanelMinuteKey = "";
+    function updatePanelDateTime(force = false) {
       const panelOn = Boolean((calendarCfg && calendarCfg.enabled) || (weatherCfg && weatherCfg.enabled));
       const showT = panelOn && Boolean(calendarCfg && calendarCfg.panel_show_time);
       const showD = panelOn && Boolean(calendarCfg && calendarCfg.panel_show_date);
-      if (!showT && !showD) return;
+      if (!showT && !showD) {
+        lastPanelMinuteKey = "";
+        return;
+      }
+      if (!isAwake && !force) return;
       const now = new Date();
+      const use12h = slideshow.time_format !== "24h";
+      const dateFmt = slideshow.date_format || "medium";
+      const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}|${showT}|${showD}|${use12h}|${dateFmt}`;
+      if (!force && minuteKey === lastPanelMinuteKey) return;
+      lastPanelMinuteKey = minuteKey;
+
       if (showT) {
-        const use12h = slideshow.time_format !== "24h";
-        cwDtTimeEl.textContent = now.toLocaleTimeString([], {
+        const tText = now.toLocaleTimeString([], {
           hour: use12h ? "numeric" : "2-digit",
           minute: "2-digit",
           hour12: use12h,
         });
-        cwDtTimeEl.style.display = "block";
-      } else {
+        if (cwDtTimeEl.textContent !== tText) cwDtTimeEl.textContent = tText;
+        if (cwDtTimeEl.style.display !== "block") cwDtTimeEl.style.display = "block";
+      } else if (cwDtTimeEl.style.display !== "none") {
         cwDtTimeEl.style.display = "none";
       }
       if (showD) {
-        cwDtDateEl.textContent = formatDisplayDate(now, slideshow.date_format || "medium");
-        cwDtDateEl.style.display = "block";
-      } else {
+        const dText = formatDisplayDate(now, dateFmt);
+        if (cwDtDateEl.textContent !== dText) cwDtDateEl.textContent = dText;
+        if (cwDtDateEl.style.display !== "block") cwDtDateEl.style.display = "block";
+      } else if (cwDtDateEl.style.display !== "none") {
         cwDtDateEl.style.display = "none";
       }
     }
@@ -1986,7 +1991,7 @@
       if (!weatherOn) {
         cwWeatherEl.innerHTML = "";
         cwWeatherEl.classList.remove("cw-has-forecast", "cw-weather-row");
-        requestAnimationFrame(() => autoscaleWeatherCards());
+        scheduleAutoscale(true);
         return;
       }
 
@@ -1997,11 +2002,11 @@
         snap = buildSampleWeatherSnapshot(weatherCfg.units, (weatherCfg.location || "").trim() || "San Francisco, California");
       } else if (!weatherCfg.location || !weatherCfg.location.trim()) {
         cwWeatherEl.innerHTML = '<div class="cw-w-placeholder">Set a weather location in Settings › Calendar &amp; Weather.</div>';
-        requestAnimationFrame(() => autoscaleWeatherCards());
+        scheduleAutoscale(true);
         return;
       } else if (!snap || !snap.current) {
         cwWeatherEl.innerHTML = `<div class="cw-w-placeholder">${escapeHtml(err ? `Weather unavailable: ${err}` : `Loading weather for ${weatherCfg.location}...`)}</div>`;
-        requestAnimationFrame(() => autoscaleWeatherCards());
+        scheduleAutoscale(true);
         return;
       }
 
@@ -2130,13 +2135,26 @@
       }
 
       cwWeatherEl.innerHTML = sections.join("");
-      requestAnimationFrame(() => autoscaleWeatherCards());
+      scheduleAutoscale(true);
+    }
+
+    let autoscaleRafId = null;
+    let lastCalPanelSize = "";
+    function scheduleAutoscale(force = false) {
+      if (autoscaleRafId !== null) return;
+      autoscaleRafId = requestAnimationFrame(() => {
+        autoscaleRafId = null;
+        const curSize = `${calPanelEl.clientWidth}x${calPanelEl.clientHeight}`;
+        if (!force && curSize === lastCalPanelSize) return;
+        lastCalPanelSize = curSize;
+        autoscaleWeatherCards();
+      });
     }
 
     if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(() => autoscaleWeatherCards()).observe(calPanelEl);
+      new ResizeObserver(() => scheduleAutoscale(false)).observe(calPanelEl);
     }
-    window.addEventListener("resize", () => autoscaleWeatherCards());
+    window.addEventListener("resize", () => scheduleAutoscale(false));
 
     function applyCalendarAndWeather(cal, wCfg, wData, hols) {
       if (cal) calendarCfg = cal;
@@ -2144,7 +2162,7 @@
       if (wData) weatherData = wData;
       if (Array.isArray(hols)) holidaysList = hols;
       syncDisplayRootLayout();
-      updatePanelDateTime();
+      updatePanelDateTime(true);
       renderMonthlyCalendar(true);
       renderWeatherPanel();
     }
@@ -2162,38 +2180,55 @@
       return now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
     }
 
-    function updateClock() {
-      updatePanelDateTime();
+    let lastClockMinuteKey = "";
+    function updateClock(force = false) {
+      if (!isAwake && !force) return;
+      updatePanelDateTime(force);
       const showAny = Boolean(slideshow.show_clock || slideshow.show_date);
-      clockEl.style.display = showAny ? "flex" : "none";
+      const wantDisplay = showAny ? "flex" : "none";
+      if (clockEl.style.display !== wantDisplay) {
+        clockEl.style.display = wantDisplay;
+      }
       if (!showAny) {
+        lastClockMinuteKey = "";
         renderMonthlyCalendar(false);
         return;
       }
 
       const now = new Date();
+      const use12h = slideshow.time_format !== "24h";
+      const dateFmt = slideshow.date_format || "medium";
+      const minuteKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}-${now.getHours()}-${now.getMinutes()}|${Boolean(slideshow.show_clock)}|${Boolean(slideshow.show_date)}|${use12h}|${dateFmt}`;
+      if (!force && minuteKey === lastClockMinuteKey) {
+        return;
+      }
+      lastClockMinuteKey = minuteKey;
+
       if (slideshow.show_clock) {
-        const use12h = slideshow.time_format !== "24h";
-        clockTimeEl.textContent = now.toLocaleTimeString([], {
+        const tText = now.toLocaleTimeString([], {
           hour: use12h ? "numeric" : "2-digit",
           minute: "2-digit",
           hour12: use12h,
         });
-        clockTimeEl.style.display = "block";
-      } else {
+        if (clockTimeEl.textContent !== tText) clockTimeEl.textContent = tText;
+        if (clockTimeEl.style.display !== "block") clockTimeEl.style.display = "block";
+      } else if (clockTimeEl.style.display !== "none") {
         clockTimeEl.style.display = "none";
       }
 
       if (slideshow.show_date) {
-        clockDateEl.textContent = formatDisplayDate(now, slideshow.date_format || "medium");
-        clockDateEl.style.display = "block";
-      } else {
+        const dText = formatDisplayDate(now, dateFmt);
+        if (clockDateEl.textContent !== dText) clockDateEl.textContent = dText;
+        if (clockDateEl.style.display !== "block") clockDateEl.style.display = "block";
+      } else if (clockDateEl.style.display !== "none") {
         clockDateEl.style.display = "none";
       }
       renderMonthlyCalendar(false);
     }
-    setInterval(updateClock, 1000);
-    setInterval(() => renderMonthlyCalendar(false), 30000);
+    setInterval(() => updateClock(false), 1000);
+    setInterval(() => {
+      if (isAwake) renderMonthlyCalendar(false);
+    }, 60000);
 
     function refreshTouchMode(touchInfo) {
       if (touchInfo && typeof touchInfo.detected === "boolean") {
@@ -2264,10 +2299,9 @@
     }
 
     function applySetupState(state) {
+      const prevSetupCompleted = setupCompleted;
       if (state.touch) {
         refreshTouchMode(state.touch);
-      } else {
-        refreshTouchMode(null);
       }
       if (isPreviewMode) {
         setupCompleted = true;
@@ -2286,7 +2320,7 @@
 
       if (setupCompleted && isAwake && playlist.length > 0 && currentIndex === -1) {
         showNextSlide(true);
-      } else {
+      } else if (setupCompleted !== prevSetupCompleted) {
         reportNowPlaying();
       }
     }
@@ -2304,7 +2338,7 @@
       clockEl.className = `pos-${ss.clock_position || "top-right"} style-${ss.clock_style || "minimal"}`;
       const showAnyClock = Boolean(ss.show_clock || ss.show_date);
       captionEl.classList.toggle("caption-raised", showAnyClock && (ss.clock_position === "bottom-left"));
-      updateClock();
+      updateClock(true);
       captionEl.style.display = ss.show_caption && playlist.length > 0 ? "block" : "none";
 
       // Update volume live on any active video slide
@@ -2328,6 +2362,7 @@
       if (isAwake) {
         clearTimeout(sleepWakeTimerId);
         sleepWakeEl.classList.remove("visible");
+        updateClock(true);
       } else {
         hideTouchOverlay();
       }
@@ -2423,7 +2458,21 @@
       el.style.transition = "none";
       el.style.transform = "none";
       el.style.filter = "none";
+      el.style.willChange = "auto";
       el.classList.remove("ken-burns-active");
+    }
+
+    function clearIdleSlide(el) {
+      stopSlideVideo(el);
+      el.style.transition = "none";
+      el.style.transform = "none";
+      el.style.filter = "none";
+      el.style.willChange = "auto";
+      el.classList.remove("ken-burns-active");
+      const img = el.querySelector(".slide-img");
+      const bg = el.querySelector(".slide-bg");
+      if (img) img.removeAttribute("src");
+      if (bg) bg.style.backgroundImage = "none";
     }
 
     function applyVideoAudio(video) {
@@ -2479,7 +2528,7 @@
         stopSlideVideo(el);
         img.style.display = "block";
         img.src = item.url;
-        bg.style.backgroundImage = `url("${item.url}")`;
+        bg.style.backgroundImage = `url("${item.blur_url || item.url}")`;
       }
     }
 
@@ -2487,14 +2536,24 @@
       if (item.media_type === "video") {
         return Promise.resolve(true);
       }
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => resolve(true);
-        img.onerror = () => resolve(false);
-        img.src = item.url;
-      });
+      const urls = [item.url];
+      if (slideshow.fit_mode === "blur-fill" && item.blur_url) {
+        urls.push(item.blur_url);
+      }
+      return Promise.all(
+        urls.map(
+          (u) =>
+            new Promise((resolve) => {
+              const img = new Image();
+              img.onload = () => resolve(true);
+              img.onerror = () => resolve(false);
+              img.src = u;
+            })
+        )
+      ).then(() => true);
     }
 
+    let lastReportedNowPlayingJson = "";
     function reportNowPlaying() {
       if (isPreviewMode || !wsConn || wsConn.readyState !== WebSocket.OPEN) return;
       let state = "empty";
@@ -2516,13 +2575,19 @@
           total: playlist.length,
         };
       }
-      wsConn.send(JSON.stringify({ type: "now_playing", state, item: itemPayload }));
+      const msgJson = JSON.stringify({ type: "now_playing", state, item: itemPayload });
+      if (msgJson === lastReportedNowPlayingJson) return;
+      lastReportedNowPlayingJson = msgJson;
+      wsConn.send(msgJson);
     }
+
+    let transitionSeq = 0;
 
     async function showNextSlide(immediate = false, step = 1, targetIndex = null) {
       clearTimeout(timerId);
       if (!setupCompleted || !isAwake || playlist.length === 0) return;
 
+      const mySeq = ++transitionSeq;
       if (typeof targetIndex === "number" && targetIndex >= 0 && targetIndex < playlist.length) {
         currentIndex = targetIndex;
       } else if (currentIndex === -1) {
@@ -2532,6 +2597,7 @@
       }
       const item = playlist[currentIndex];
       await preloadMedia(item);
+      if (mySeq !== transitionSeq) return;
 
       const outgoing = slides[activeSlot];
       const incomingSlot = 1 - activeSlot;
@@ -2549,7 +2615,7 @@
         incoming.style.opacity = 1;
         outgoing.style.zIndex = 1;
         outgoing.style.opacity = 0;
-        stopSlideVideo(outgoing);
+        clearIdleSlide(outgoing);
         if (item.media_type !== "video" && slideshow.transition === "ken-burns") {
           incoming.classList.add("ken-burns-active");
         }
@@ -2565,6 +2631,13 @@
 
       outgoing.style.zIndex = 1;
       incoming.style.zIndex = 2;
+
+      const usesTransform = trans === "slide-left" || trans === "slide-right" || trans === "slide-up"
+        || trans === "zoom-in" || trans === "zoom-out" || trans === "flip";
+      const usesFilter = trans === "blur";
+
+      incoming.style.willChange = usesFilter ? "opacity, filter" : (usesTransform ? "transform, opacity" : "opacity");
+      outgoing.style.willChange = usesFilter ? "opacity, filter" : (usesTransform ? "transform, opacity" : "opacity");
 
       if (trans === "slide-left") {
         incoming.style.transform = "translate3d(100%, 0, 0)";
@@ -2594,11 +2667,20 @@
       void incoming.offsetWidth;
 
       const ease = "cubic-bezier(0.22, 0.61, 0.36, 1)";
-      incoming.style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease, filter ${ms}ms ease`;
-      outgoing.style.transition = `transform ${ms}ms ${ease}, opacity ${ms}ms ease, filter ${ms}ms ease`;
+      const transCss = usesFilter
+        ? `opacity ${ms}ms ease, filter ${ms}ms ease`
+        : usesTransform
+          ? `transform ${ms}ms ${ease}, opacity ${ms}ms ease`
+          : `opacity ${ms}ms ease`;
+      incoming.style.transition = transCss;
+      outgoing.style.transition = transCss;
 
-      incoming.style.transform = "translate3d(0, 0, 0) scale(1) rotateY(0deg)";
-      incoming.style.filter = "blur(0px)";
+      if (usesTransform) {
+        incoming.style.transform = "translate3d(0, 0, 0) scale(1) rotateY(0deg)";
+      }
+      if (usesFilter) {
+        incoming.style.filter = "blur(0px)";
+      }
       incoming.style.opacity = 1;
 
       if (trans === "slide-left") {
@@ -2624,7 +2706,14 @@
         incoming.classList.add("ken-burns-active");
       }
 
-      setTimeout(() => stopSlideVideo(outgoing), ms + 50);
+      setTimeout(() => {
+        if (mySeq !== transitionSeq) return;
+        outgoing.style.opacity = 0;
+        clearIdleSlide(outgoing);
+        incoming.style.transition = "none";
+        incoming.style.willChange = "auto";
+        if (usesFilter) incoming.style.filter = "none";
+      }, ms + 60);
 
       activeSlot = incomingSlot;
       updateCaption(item);
@@ -2655,6 +2744,10 @@
     let reloadOnReconnect = false;
 
     function applyPayload(msg) {
+      if (!msg || typeof msg !== "object") return;
+      if (msg.type === "now_playing" || msg.type === "display_info" || msg.type === "update") {
+        return;
+      }
       if (msg.type === "system_rebooting" || msg.type === "system_updating") {
         hideTouchOverlay();
         reloadOnReconnect = true;
@@ -2664,7 +2757,14 @@
         rebootModalEl.classList.add("visible");
         return;
       }
-      applySetupState(msg);
+      if (
+        "setup_completed" in msg ||
+        "urls" in msg ||
+        "is_default_password" in msg ||
+        "touch" in msg
+      ) {
+        applySetupState(msg);
+      }
       if (msg.sync) applySyncStatus(msg.sync);
       if (msg.slideshow && !(isDraftPreview && hasDraftOverride)) {
         applySlideshowConfig(msg.slideshow);
@@ -2716,12 +2816,16 @@
       }
     }
 
+    let lastReportedDisplayInfoKey = "";
     function reportDisplayInfo() {
       if (isPreviewMode || isDraftPreview || !wsConn || wsConn.readyState !== WebSocket.OPEN) return;
       const dpr = Number(window.devicePixelRatio || 1);
       const sw = Math.round((window.screen && window.screen.width ? window.screen.width : window.innerWidth) * dpr);
       const sh = Math.round((window.screen && window.screen.height ? window.screen.height : window.innerHeight) * dpr);
       if (sw >= 200 && sh >= 200) {
+        const key = `${sw}x${sh}`;
+        if (key === lastReportedDisplayInfoKey) return;
+        lastReportedDisplayInfoKey = key;
         wsConn.send(JSON.stringify({ type: "display_info", width: sw, height: sh }));
       }
     }
@@ -2735,6 +2839,8 @@
           location.reload();
           return;
         }
+        lastReportedNowPlayingJson = "";
+        lastReportedDisplayInfoKey = "";
         reportDisplayInfo();
         reportNowPlaying();
       };
@@ -2745,7 +2851,11 @@
       };
     }
 
-    window.addEventListener("resize", () => reportDisplayInfo());
+    let resizeDisplayTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeDisplayTimer);
+      resizeDisplayTimer = setTimeout(() => reportDisplayInfo(), 200);
+    });
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowRight" || e.key === " ") showNextSlide(false, 1);

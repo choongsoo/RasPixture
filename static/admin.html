@@ -1103,6 +1103,109 @@
     .admin-osk-key:active { background: var(--accent); }
     .admin-osk-key.wide { flex: 1.7; max-width: 112px; background: #222c3d; }
     .admin-osk-key.space { flex: 3.4; max-width: 260px; }
+
+    /* Manual Sync Log in Sync & Filtering */
+    .sync-log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+    .sync-log-entry {
+      background: #0f141e;
+      border: 1px solid #263144;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sync-log-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sync-log-meta {
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .sync-log-tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      background: rgba(79, 140, 255, 0.16);
+      color: #8ab4ff;
+    }
+    .sync-log-tag.auto {
+      background: rgba(148, 163, 184, 0.14);
+      color: #9fb0c8;
+    }
+    .sync-log-msg {
+      font-size: 0.86rem;
+      color: var(--text);
+      line-height: 1.4;
+    }
+    .sync-log-items {
+      font-size: 0.78rem;
+      color: #93c5fd;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    /* Software Update Release Notes */
+    .upd-release-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .upd-release-card {
+      background: #0f141e;
+      border: 1px solid #263144;
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .upd-release-card.latest {
+      border-color: rgba(79, 140, 255, 0.45);
+      background: rgba(79, 140, 255, 0.06);
+    }
+    .upd-release-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .upd-release-ver {
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--text);
+    }
+    .upd-release-date {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .upd-release-items {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.84rem;
+      color: #c8d4e6;
+      line-height: 1.45;
+    }
   </style>
 </head>
 <body>
@@ -1138,7 +1241,7 @@
       First-Time Setup screen is visible on the Pi display. Tap <strong>Save</strong> once ready to launch the slideshow.
     </div>
     <div class="note hidden" id="update-available-banner" style="margin-bottom:12px;margin-top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <div id="update-banner-text">A new RasPixture update is available on GitHub.</div>
+      <div id="update-banner-text">A new RasPixture update is available.</div>
       <button class="btn btn-primary" type="button" style="padding:6px 12px;font-size:0.82rem;" onclick="jumpToSetting('updater')">Review &amp; Update</button>
     </div>
     <div class="error-box" id="sync-error"></div>
@@ -1547,6 +1650,31 @@
                 <option value="shuffle">Shuffle (within recent limit)</option>
                 <option value="album">Album order</option>
               </select>
+            </div>
+          </div>
+
+          <div class="section-label">Manual Sync &amp; Sync Log</div>
+          <div class="group-card">
+            <div class="field-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="min-width:0;flex:1;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <span style="font-weight:600;font-size:0.92rem;">Manual Sync</span>
+                  <span id="sync-detail-status"><span class="pill pill-ok">IDLE</span></span>
+                </div>
+                <div id="sync-detail-msg" style="font-size:0.82rem;color:var(--muted);margin-top:4px;">
+                  Check your active source immediately for newly added photos or videos.
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn btn-primary" id="btn-detail-force-sync" type="button">&#8635; Force Sync Now</button>
+                <button class="btn" id="btn-sync-log-clear" type="button">Clear Log</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field-label" style="margin-bottom:8px;">Recent Sync Results (New Downloads)</div>
+              <div id="sync-detail-log" class="sync-log-list">
+                <div style="font-size:0.84rem;color:var(--muted);">No syncs recorded yet. Tap <strong>Force Sync Now</strong> to check for new photos.</div>
+              </div>
             </div>
           </div>
         </div>
@@ -2106,42 +2234,21 @@
             </div>
           </div>
 
-          <div class="section-label">GitHub Repository</div>
-          <div class="group-card">
-            <div class="field-row">
-              <label class="field-label" for="upd-repo">Public GitHub Repo (<code>owner/repo</code> or URL)</label>
-              <input type="text" id="upd-repo" placeholder="e.g. choongsoo/RasPixture (auto-detects git origin if blank)" />
-            </div>
-            <div class="field-row">
-              <label class="field-label" for="upd-channel">Update Channel</label>
-              <select id="upd-channel">
-                <option value="branch">Branch (Latest Commits)</option>
-                <option value="releases">GitHub Releases (Stable Version Tags)</option>
-              </select>
-            </div>
-            <div class="field-row" id="upd-branch-row">
-              <label class="field-label" for="upd-branch">Branch to Track</label>
-              <input type="text" id="upd-branch" placeholder="main" />
-            </div>
-          </div>
-
           <div class="section-label">Automatic Updates</div>
           <div class="group-card">
             <label class="switch-row">
               <div>
-                <div class="switch-text">Check GitHub Automatically</div>
-                <div class="switch-hint">Periodically checks for newer commits or releases</div>
+                <div class="switch-text">Check for Updates Automatically</div>
+                <div class="switch-hint">Periodically checks for new RasPixture updates</div>
               </div>
               <span class="switch"><input type="checkbox" id="upd-auto-check" /><span class="slider"></span></span>
             </label>
             <div class="field-row">
               <label class="field-label" for="upd-interval">Check Frequency</label>
               <select id="upd-interval">
-                <option value="1">Every 1 hour</option>
-                <option value="6">Every 6 hours</option>
-                <option value="12">Every 12 hours</option>
-                <option value="24">Once a day</option>
-                <option value="168">Once a week</option>
+                <option value="24">Daily</option>
+                <option value="168">Weekly</option>
+                <option value="720">Monthly</option>
               </select>
             </div>
             <label class="switch-row">
@@ -2162,7 +2269,14 @@
             </div>
           </div>
           <div class="note">
-            Updates download a verified GitHub archive, back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart RasPixture cleanly.
+            Updates back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart RasPixture cleanly.
+          </div>
+
+          <div class="section-label">What&rsquo;s Changed (Update Log)</div>
+          <div class="group-card group-pad">
+            <div id="upd-release-notes" class="upd-release-list">
+              <div style="font-size:0.84rem;color:var(--muted);">Loading release notes...</div>
+            </div>
           </div>
         </div>
 
@@ -2603,6 +2717,7 @@
     let sysPollTimer = null;
     let latestLogs = [];
     let latestSyncState = { state: "idle", message: "" };
+    let latestSyncHistory = [];
     let galleryItems = [];
     let galleryMeta = null;
     let galleryLoaded = false;
@@ -2871,12 +2986,12 @@
       $("sub-power").textContent = pwrSub;
       $("quick-sub-power").textContent = pwrSub;
 
-      const updRepo = $("upd-repo").value.trim();
-      const updAuto = $("upd-auto-update").checked ? "Auto-install on" : ($("upd-auto-check").checked ? "Auto-check on" : "Manual");
-      const updCh = $("upd-channel").value === "releases" ? "Releases" : ($("upd-branch").value.trim() || "main");
-      $("sub-updater").textContent = updRepo
-        ? `${updRepo} (${updCh}) • ${updAuto}`
-        : `${updCh} • ${updAuto}`;
+      const updHours = Number($("upd-interval").value || 24);
+      const updFreqLabel = updHours >= 720 ? "Monthly" : updHours >= 168 ? "Weekly" : "Daily";
+      const updAuto = $("upd-auto-update").checked
+        ? `Auto-install • ${updFreqLabel}`
+        : ($("upd-auto-check").checked ? `Auto-check • ${updFreqLabel}` : "Manual checks");
+      $("sub-updater").textContent = updAuto;
 
       if (typeof isDefaultPw === "boolean") {
         $("sub-security").textContent = isDefaultPw ? "Default password active — tap to change" : "Custom admin password set";
@@ -2979,8 +3094,14 @@
     }
 
     function updateUpdaterVisibility() {
-      $("upd-branch-row").classList.toggle("hidden", $("upd-channel").value === "releases");
       $("upd-window-row").classList.toggle("hidden", !$("upd-auto-update").checked);
+    }
+
+    function formatChangelogItemHtml(text) {
+      const safe = escapeHtml(text || "");
+      return safe
+        .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>");
     }
 
     function renderUpdateStatusUI(upd) {
@@ -2989,14 +3110,12 @@
       const verParts = [];
       if (local.version) verParts.push(`v${String(local.version).replace(/^v/i, "")}`);
       if (local.commit_short) verParts.push(`(${local.commit_short})`);
-      if (local.branch) verParts.push(`• ${local.branch}`);
       $("upd-local-ver").textContent = verParts.join(" ") || "Unknown";
 
-      const repoLabel = upd.repo || local.detected_repo || "";
       const checkedStr = upd.last_checked_at
         ? `Last checked: ${new Date(upd.last_checked_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
         : "Not checked yet";
-      $("upd-last-checked").textContent = repoLabel ? `${repoLabel} • ${checkedStr}` : checkedStr;
+      $("upd-last-checked").textContent = checkedStr;
 
       const st = upd.status || "idle";
       let pillHtml = '<span class="pill pill-ok">UP TO DATE</span>';
@@ -3020,9 +3139,10 @@
       const banner = $("update-available-banner");
       if (upd.update_available && upd.latest) {
         banner.classList.remove("hidden");
-        const behind = upd.commits_behind > 1 ? ` (${upd.commits_behind} commits ahead)` : "";
+        const newVerTitle = (upd.latest_changes && upd.latest_changes.version) || upd.latest.display || "";
+        const behind = upd.commits_behind > 1 ? ` (${upd.commits_behind} changes)` : "";
         $("update-banner-text").innerHTML =
-          `<strong>Update available:</strong> ${escapeHtml(upd.latest.display || "")}${escapeHtml(behind)}` +
+          `<strong>Update available:</strong> ${escapeHtml(newVerTitle)}${escapeHtml(behind)}` +
           (upd.latest.title ? ` — ${escapeHtml(upd.latest.title)}` : "");
       } else {
         banner.classList.add("hidden");
@@ -3030,15 +3150,45 @@
 
       const logBox = $("upd-changelog-box");
       if (upd.update_available && upd.latest) {
-        const items = Array.isArray(upd.changelog) ? upd.changelog : [];
-        const lines = items.map((c) => `<div><code>${escapeHtml(c.sha || "")}</code> ${escapeHtml(c.message || "")}</div>`).join("");
-        const ghLink = upd.latest.html_url
-          ? `<div style="margin-top:6px;"><a href="${escapeAttr(upd.latest.html_url)}" target="_blank" style="color:#8ab4ff;">View on GitHub &#8599;</a></div>`
-          : "";
-        logBox.innerHTML = `<strong>Latest: ${escapeHtml(upd.latest.display || "")}</strong>${lines ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px;">${lines}</div>` : ""}${ghLink}`;
+        const lc = upd.latest_changes;
+        let bodyHtml = "";
+        if (lc && Array.isArray(lc.items) && lc.items.length > 0) {
+          const headTitle = lc.title || lc.version || upd.latest.display || "Latest Update";
+          const bullets = lc.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("");
+          bodyHtml = `<strong>What&rsquo;s New in ${escapeHtml(headTitle)}</strong><ul class="upd-release-items" style="margin-top:6px;">${bullets}</ul>`;
+        } else {
+          const items = Array.isArray(upd.changelog) ? upd.changelog : [];
+          const lines = items.map((c) => `<li>${escapeHtml(c.message || "")}</li>`).join("");
+          bodyHtml = `<strong>What&rsquo;s New (${escapeHtml(upd.latest.display || "")})</strong>${lines ? `<ul class="upd-release-items" style="margin-top:6px;">${lines}</ul>` : ""}`;
+        }
+        logBox.innerHTML = bodyHtml;
         logBox.classList.remove("hidden");
       } else {
         logBox.classList.add("hidden");
+      }
+
+      const notesEl = $("upd-release-notes");
+      if (notesEl) {
+        const notes = Array.isArray(upd.release_notes) ? upd.release_notes : [];
+        if (notes.length === 0) {
+          notesEl.innerHTML = `<div style="font-size:0.84rem;color:var(--muted);">No update notes recorded yet.</div>`;
+        } else {
+          notesEl.innerHTML = notes.map((entry, idx) => {
+            const bullets = Array.isArray(entry.items)
+              ? entry.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("")
+              : "";
+            const badge = idx === 0 ? ' <span class="pill pill-ok" style="margin-left:6px;">Latest</span>' : "";
+            return (
+              `<div class="upd-release-card${idx === 0 ? " latest" : ""}">` +
+                `<div class="upd-release-head">` +
+                  `<div class="upd-release-ver">${escapeHtml(entry.version || entry.title || "")}${badge}</div>` +
+                  (entry.date ? `<div class="upd-release-date">${escapeHtml(entry.date)}</div>` : "") +
+                `</div>` +
+                (bullets ? `<ul class="upd-release-items">${bullets}</ul>` : "") +
+              `</div>`
+            );
+          }).join("");
+        }
       }
     }
 
@@ -3173,11 +3323,9 @@
       $("w-fc-aqi").checked = Boolean(ff.air_quality);
 
       const upd = cfg.updater || {};
-      $("upd-repo").value = upd.repo || "";
-      $("upd-channel").value = upd.channel || "branch";
-      $("upd-branch").value = upd.branch || "main";
       $("upd-auto-check").checked = upd.auto_check !== false;
-      $("upd-interval").value = String(upd.check_interval_hours ?? 12);
+      const rawUpdInt = Number(upd.check_interval_hours ?? 24);
+      $("upd-interval").value = rawUpdInt >= 720 ? "720" : rawUpdInt >= 168 ? "168" : "24";
       $("upd-auto-update").checked = Boolean(upd.auto_update);
       $("upd-window-only").checked = Boolean(upd.auto_update_window_only);
 
@@ -3238,6 +3386,11 @@
       } else {
         errEl.style.display = "none";
       }
+
+      if (Array.isArray(status.sync_history)) {
+        latestSyncHistory = status.sync_history;
+      }
+      renderSyncDetailUI(sync, latestSyncHistory);
 
       if (status.power) {
         currentPower = status.power;
@@ -3450,9 +3603,6 @@
           },
         },
         updater: {
-          repo: $("upd-repo").value.trim(),
-          channel: $("upd-channel").value,
-          branch: $("upd-branch").value.trim() || "main",
           auto_check: $("upd-auto-check").checked,
           check_interval_hours: Number($("upd-interval").value),
           auto_update: $("upd-auto-update").checked,
@@ -3577,7 +3727,7 @@
         }
       });
     });
-    ["upd-channel", "upd-auto-update"].forEach((id) => {
+    ["upd-auto-check", "upd-auto-update", "upd-interval"].forEach((id) => {
       $(id).addEventListener("change", () => {
         updateUpdaterVisibility();
         updateCategorySummaries();
@@ -3586,23 +3736,19 @@
 
     $("btn-upd-check").addEventListener("click", async () => {
       $("upd-status-pill").innerHTML = '<span class="pill pill-warn">CHECKING</span>';
-      $("upd-status-msg").textContent = "Contacting GitHub...";
+      $("upd-status-msg").textContent = "Checking for updates...";
       try {
         const res = await apiFetch("/api/update/check", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            repo: $("upd-repo").value.trim(),
-            channel: $("upd-channel").value,
-            branch: $("upd-branch").value.trim() || "main",
-          }),
+          body: JSON.stringify({}),
         });
         const data = await res.json();
         renderUpdateStatusUI(data);
         if (!res.ok || !data.ok) {
           showToast(data.last_error || "Update check failed");
         } else {
-          showToast(data.update_available ? "Update available on GitHub!" : "Already up to date");
+          showToast(data.update_available ? "Update available!" : "Already up to date");
         }
       } catch (err) {
         showToast("Update check failed: " + err.message);
@@ -3610,7 +3756,7 @@
     });
 
     $("btn-upd-install").addEventListener("click", async () => {
-      if (!confirm("Download and install the latest update from GitHub? Your settings and photo cache will be preserved.")) {
+      if (!confirm("Download and install the latest update? Your settings and photo cache will be preserved.")) {
         return;
       }
       $("btn-upd-install").disabled = true;
@@ -3621,11 +3767,7 @@
         const res = await apiFetch("/api/update/install", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            repo: $("upd-repo").value.trim(),
-            channel: $("upd-channel").value,
-            branch: $("upd-branch").value.trim() || "main",
-          }),
+          body: JSON.stringify({}),
         });
         const data = await res.json();
         if (data.status) renderUpdateStatusUI(data.status);
@@ -3898,11 +4040,132 @@
       }
     });
 
+    function renderSyncDetailUI(sync, history) {
+      const s = sync || {};
+      const st = s.state || "idle";
+      const cls = st === "error" ? "pill-err" : st === "syncing" ? "pill-warn" : "pill-ok";
+      let lbl = st.toUpperCase();
+      if (st === "syncing" && s.total > 0) {
+        lbl = `SYNCING ${s.current}/${s.total}`;
+      }
+      const statusEl = $("sync-detail-status");
+      if (statusEl) statusEl.innerHTML = `<span class="pill ${cls}">${lbl}</span>`;
+
+      const msgEl = $("sync-detail-msg");
+      if (msgEl) {
+        if (st === "syncing") {
+          msgEl.textContent = s.message || "Syncing photos from active source...";
+        } else if (st === "error" && s.last_error) {
+          msgEl.textContent = `Last sync failed: ${s.last_error}`;
+        } else if (s.message) {
+          msgEl.textContent = s.message;
+        } else {
+          msgEl.textContent = "Check your active source immediately for newly added photos or videos.";
+        }
+      }
+
+      const btn = $("btn-detail-force-sync");
+      if (btn) {
+        btn.disabled = st === "syncing";
+        btn.innerHTML = st === "syncing" ? "&#8635; Syncing..." : "&#8635; Force Sync Now";
+      }
+
+      const logEl = $("sync-detail-log");
+      if (!logEl) return;
+      const entries = Array.isArray(history) ? history : [];
+      if (entries.length === 0) {
+        logEl.innerHTML = `<div style="font-size:0.84rem;color:var(--muted);">No syncs recorded yet. Tap <strong>Force Sync Now</strong> to check for new photos.</div>`;
+        return;
+      }
+
+      logEl.innerHTML = entries.map((entry) => {
+        const ts = entry.timestamp
+          ? new Date(entry.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+          : "";
+        const trig = String(entry.trigger || "scheduled");
+        const trigLabel = trig === "manual" ? "Manual" : trig === "config" ? "Config" : trig === "startup" ? "Startup" : "Scheduled";
+        const trigCls = trig === "manual" ? "sync-log-tag" : "sync-log-tag auto";
+        const dur = typeof entry.duration_seconds === "number" ? `${entry.duration_seconds.toFixed(1)}s` : "";
+        const srcLabel = escapeHtml(entry.album || entry.source || "");
+
+        let badgeHtml;
+        if (entry.status === "error") {
+          badgeHtml = `<span class="pill pill-err">Error</span>`;
+        } else if ((entry.added || 0) > 0) {
+          const n = Number(entry.added);
+          badgeHtml = `<span class="pill pill-ok">+${n} new downloaded</span>`;
+        } else {
+          badgeHtml = `<span class="pill" style="background:rgba(148,163,184,0.14);color:#b7c5d9;">0 new (up to date)</span>`;
+        }
+
+        const items = Array.isArray(entry.added_items) ? entry.added_items : [];
+        let itemsHtml = "";
+        if (items.length > 0) {
+          const shown = items.slice(0, 8).map((x) => escapeHtml(x)).join(", ");
+          const extra = (entry.added || items.length) - Math.min(8, items.length);
+          const more = extra > 0 ? ` (+${extra} more)` : "";
+          itemsHtml = `<div class="sync-log-items">Downloaded: ${shown}${more}</div>`;
+        }
+
+        return (
+          `<div class="sync-log-entry">` +
+            `<div class="sync-log-head">` +
+              `<div class="sync-log-meta">` +
+                `<span class="${trigCls}">${trigLabel}</span>` +
+                `<span>${escapeHtml(ts)}</span>` +
+                (dur ? `<span>&bull; ${escapeHtml(dur)}</span>` : "") +
+                (srcLabel ? `<span>&bull; ${srcLabel}</span>` : "") +
+              `</div>` +
+              badgeHtml +
+            `</div>` +
+            `<div class="sync-log-msg">${escapeHtml(entry.message || "")}</div>` +
+            itemsHtml +
+          `</div>`
+        );
+      }).join("");
+    }
+
+    async function triggerForceManualSync() {
+      const btn = $("btn-detail-force-sync");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = "&#8635; Starting...";
+      }
+      try {
+        const res = await apiFetch("/api/sync", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (Array.isArray(data.sync_history)) {
+          latestSyncHistory = data.sync_history;
+        }
+        if (data.already_running) {
+          showToast("A sync is already in progress");
+        } else {
+          showToast("Manual sync started");
+        }
+        renderSyncDetailUI(data.status || { state: "syncing", message: "Starting manual sync..." }, latestSyncHistory);
+      } catch (err) {
+        showToast("Sync failed to start: " + err.message);
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = "&#8635; Force Sync Now";
+        }
+      }
+    }
+
     $("btn-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
     $("btn-sync").addEventListener("click", async () => {
-      await apiFetch("/api/sync", { method: "POST" });
-      showToast("Sync queued");
-      setTimeout(async () => updateStatusUI(await (await apiFetch("/api/status")).json()), 500);
+      await triggerForceManualSync();
+    });
+    $("btn-detail-force-sync").addEventListener("click", async () => {
+      await triggerForceManualSync();
+    });
+    $("btn-sync-log-clear").addEventListener("click", async () => {
+      const res = await apiFetch("/api/sync/history/clear", { method: "POST" });
+      if (res.ok) {
+        latestSyncHistory = [];
+        renderSyncDetailUI(latestSyncState, latestSyncHistory);
+        showToast("Sync log cleared");
+      }
     });
     $("btn-power-toggle").addEventListener("click", () => {
       setPower(currentPower.is_on ? "off" : "on");
@@ -4368,7 +4631,21 @@
             loadGallery(true).catch(() => {});
           }
         }
-        if (msg.sync || msg.power || msg.type === "display_update") {
+        if (Array.isArray(msg.sync_history)) {
+          latestSyncHistory = msg.sync_history;
+        }
+        if (msg.sync && msg.sync.state === "syncing") {
+          const sync = msg.sync;
+          latestSyncState = sync;
+          const syncLabel = sync.total > 0 ? `syncing (${sync.current}/${sync.total})` : "syncing";
+          $("stat-sync").innerHTML = `<span class="pill pill-warn">${syncLabel}</span>`;
+          if (sync.message) $("hero-summary").textContent = sync.message;
+          renderSyncDetailUI(sync, latestSyncHistory);
+        } else if (msg.sync || msg.power || msg.type === "display_update") {
+          if (msg.sync) {
+            latestSyncState = msg.sync;
+            renderSyncDetailUI(msg.sync, latestSyncHistory);
+          }
           const res = await apiFetch("/api/status?poll=1");
           updateStatusUI(await res.json());
         }
@@ -4480,10 +4757,16 @@
       stopSysPolling();
       if (activeTab === "system" && $("sys-autorefresh").checked) {
         sysPollTimer = setInterval(() => {
+          if (document.hidden) return;
           refreshSystemStatus(true).catch(() => {});
-        }, 2000);
+        }, 3000);
       }
     }
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && activeTab === "system" && $("sys-autorefresh").checked) {
+        refreshSystemStatus(true).catch(() => {});
+      }
+    });
 
     function stopSysPolling() {
       if (sysPollTimer) {

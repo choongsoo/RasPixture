@@ -83,6 +83,10 @@ fi
 
 exec chromium \\
   --kiosk \\
+  --ozone-platform-hint=auto \\
+  --enable-gpu-rasterization \\
+  --ignore-gpu-blocklist \\
+  --enable-features=VaapiVideoDecodeLinuxGL \\
   --password-store=basic \\
   --noerrdialogs \\
   --disable-infobars \\

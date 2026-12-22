@@ -39,7 +39,7 @@ from raspixture.sync import (
     extract_icloud_shared_token,
 )
 from raspixture.system_info import RingBufferLogHandler, SystemMonitor, build_display_info, detect_display_info, detect_touch_display
-from raspixture.updater import UpdateManager, is_newer_version, normalize_github_repo
+from raspixture.updater import UpdateManager, is_newer_version, normalize_github_repo, parse_changelog_markdown
 from raspixture.weather import WeatherService, classify_us_aqi, map_metno_symbol, map_wmo_code
 
 
@@ -178,9 +178,15 @@ class ConfigTests(unittest.TestCase):
             self.assertEqual(upd["repo"], "owner/raspixture")
             self.assertEqual(upd["channel"], "releases")
             self.assertEqual(upd["branch"], "main")
-            self.assertEqual(upd["check_interval_hours"], 168)
+            self.assertEqual(upd["check_interval_hours"], 720)
             self.assertTrue(upd["auto_update"])
             self.assertTrue(upd["auto_update_window_only"])
+
+            # Check frequency snaps to Daily (24), Weekly (168), Monthly (720)
+            store.update({"updater": {"check_interval_hours": 6}})
+            self.assertEqual(store.get()["updater"]["check_interval_hours"], 24)
+            store.update({"updater": {"check_interval_hours": 168}})
+            self.assertEqual(store.get()["updater"]["check_interval_hours"], 168)
 
             # Single exclusive source mode supports google_photos and apple_photos
             store.update({"source": {"mode": "google_photos", "google_photos_url": "https://photos.app.goo.gl/abc123"}})
@@ -750,6 +756,14 @@ class UpdaterTests(unittest.TestCase):
         self.assertFalse(is_newer_version("v1.2.0", "1.2.0"))
         self.assertFalse(is_newer_version("v1.1.9", "v1.2.0"))
 
+        parsed = parse_changelog_markdown(
+            "# Changelog\n\n## v1.2.0 — 2026-12-25\n- Lower CPU usage\n- Added sync log\n\n## v1.1.0 — 2026-12-20\n- Initial\n"
+        )
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0]["version"], "v1.2.0")
+        self.assertEqual(parsed[0]["date"], "2026-12-25")
+        self.assertEqual(parsed[0]["items"], ["Lower CPU usage", "Added sync log"])
+
     def test_github_check_install_preserve_data_and_rollback(self) -> None:
         from unittest.mock import MagicMock
 
@@ -814,18 +828,26 @@ class UpdaterTests(unittest.TestCase):
                         "html_url": "https://github.com/alice/raspixture/releases/tag/v1.2.0",
                         "tarball_url": "https://api.github.com/repos/alice/raspixture/tarball/v1.2.0",
                     }
+                elif "/contents/CHANGELOG.md" in url:
+                    resp.text = "# Changelog\n\n## v1.2.0 — 2026-12-22\n- Major speed boost\n- New changelog viewer\n"
                 elif "/tarball/" in url:
                     resp.iter_content.return_value = [active_tar["bytes"]]
                 return resp
 
             mock_session.get.side_effect = _fake_get
+            (base / "CHANGELOG.md").write_text("## v1.0.0 — 2026-12-01\n- Initial release\n", encoding="utf-8")
             mgr = UpdateManager(base, data_dir, session=mock_session)
 
-            # Branch channel check
+            # Branch channel check pulls remote CHANGELOG.md highlights and includes local release_notes
             chk = mgr.check({"repo": "alice/raspixture", "channel": "branch", "branch": "main"})
             self.assertTrue(chk["update_available"])
             self.assertEqual(chk["latest"]["commit_short"], "abc1234")
             self.assertEqual(chk["latest"]["title"], "Add awesome feature")
+            self.assertIsNotNone(chk["latest_changes"])
+            self.assertEqual(chk["latest_changes"]["version"], "v1.2.0")
+            self.assertIn("Major speed boost", chk["latest_changes"]["items"])
+            self.assertEqual(len(chk["release_notes"]), 1)
+            self.assertEqual(chk["release_notes"][0]["version"], "v1.0.0")
 
             # Releases channel check
             rel_chk = mgr.check({"repo": "alice/raspixture", "channel": "releases", "branch": "main"})
@@ -1754,6 +1776,104 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.nf.handle_get_config,
         )
         self.assertEqual(after_logout.status, 401)
+
+    async def test_cpu_optimizations_ws_blur_and_caching(self):
+        from unittest.mock import AsyncMock, patch
+
+        # 1. broadcast(exclude=sender) never echoes back to sender (prevents WS ping-pong storm)
+        ws_sender = AsyncMock()
+        ws_admin = AsyncMock()
+        self.nf.websockets.add(ws_sender)
+        self.nf.websockets.add(ws_admin)
+        try:
+            await self.nf.broadcast({"type": "now_playing", "now_playing": {"state": "playing"}}, exclude=ws_sender)
+            self.assertEqual(ws_sender.send_str.await_count, 0)
+            self.assertEqual(ws_admin.send_str.await_count, 1)
+        finally:
+            self.nf.websockets.discard(ws_sender)
+            self.nf.websockets.discard(ws_admin)
+
+        # 2. Pre-blurred background endpoint (/photos/blur/{filename}) is public, tiny, cached, and cleaned up
+        playlist = self.nf.current_playlist()
+        self.assertGreater(len(playlist), 0)
+        first = playlist[0]
+        self.assertTrue(first["blur_url"].startswith("/photos/blur/"))
+        self.assertEqual(self.nf.cache.playlist_count("demo", 100, True), len(playlist))
+
+        fname = first["url"].split("/")[-1]
+        blur_req = make_mocked_request(
+            "GET",
+            f"/photos/blur/{fname}",
+            match_info={"filename": fname},
+            app=self.app,
+        )
+        blur_res = await auth_middleware(blur_req, self.nf.handle_photo_blur)
+        self.assertEqual(blur_res.status, 200)
+        blur_path = self.nf.cache.get_blur_bg_path(fname)
+        self.assertIsNotNone(blur_path)
+        assert blur_path is not None
+        with Image.open(blur_path) as bimg:
+            self.assertLessEqual(max(bimg.size), 64)
+
+        # 3. UpdateManager caches git metadata across repeated status_payload() calls
+        self.nf.updater.invalidate_local_cache()
+        with patch("raspixture.updater._git_output", return_value="abc1234") as mock_git, patch(
+            "raspixture.updater.detect_git_remote_repo", return_value="choongsoo/RasPixture"
+        ) as mock_repo:
+            v1 = self.nf.updater.status_payload({"repo": ""})
+            first_git_calls = mock_git.call_count
+            first_repo_calls = mock_repo.call_count
+            v2 = self.nf.updater.status_payload({"repo": ""})
+            self.assertEqual(v1["local"]["commit"], v2["local"]["commit"])
+            self.assertEqual(mock_git.call_count, first_git_calls)
+            self.assertEqual(mock_repo.call_count, first_repo_calls)
+
+        # 4. SystemMonitor caches dir_size scan and invalidates on request
+        with patch.object(self.nf.monitor, "_dir_size", return_value=12345) as mock_dir:
+            s1 = self.nf.monitor.snapshot(["http://raspixture.local:8420"])
+            s2 = self.nf.monitor.snapshot(["http://raspixture.local:8420"])
+            self.assertEqual(s1["storage"]["cache_bytes"], s2["storage"]["cache_bytes"])
+            self.assertEqual(mock_dir.call_count, 1)
+            self.nf.monitor.invalidate_cache_size()
+            self.nf.monitor.snapshot(["http://raspixture.local:8420"])
+            self.assertEqual(mock_dir.call_count, 2)
+
+        # 5. Manual sync trigger & sync history log record newly downloaded vs up-to-date runs
+        login_res = await self.nf.handle_login_submit(
+            FakeJsonReq({"password": DEFAULT_ADMIN_PASSWORD}, app=self.app, path="/login")  # type: ignore[arg-type]
+        )
+        cookie_val = login_res.cookies[SESSION_COOKIE_NAME].value
+        # First clear demo cache so next manual sync downloads fresh items
+        self.nf.cache.replace_source_set("demo", set())
+        await self.nf.run_sync_once(trigger="manual")
+        st1 = self.nf.current_status()
+        self.assertGreaterEqual(len(st1["sync_history"]), 1)
+        latest = st1["sync_history"][0]
+        self.assertEqual(latest["trigger"], "manual")
+        self.assertEqual(latest["status"], "ok")
+        self.assertGreater(latest["added"], 0)
+        self.assertGreater(len(latest["added_items"]), 0)
+        self.assertIn("Downloaded", latest["message"])
+
+        # Second manual sync with no new photos records added=0 ("up to date")
+        await self.nf.run_sync_once(trigger="manual")
+        latest2 = self.nf.current_status()["sync_history"][0]
+        self.assertEqual(latest2["trigger"], "manual")
+        self.assertEqual(latest2["added"], 0)
+        self.assertIn("No new photos", latest2["message"])
+
+        # Clear sync history endpoint works when authenticated
+        clr_res = await auth_middleware(
+            make_mocked_request(
+                "POST",
+                "/api/sync/history/clear",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_clear_sync_history,
+        )
+        self.assertEqual(clr_res.status, 200)
+        self.assertEqual(self.nf.current_status()["sync_history"], [])
 
 
 if __name__ == "__main__":

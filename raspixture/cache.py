@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 
 @dataclass
@@ -30,9 +30,11 @@ class PhotoCache:
         self.db_path = db_path
         self.cache_dir = cache_dir
         self.thumbs_dir = cache_dir / "thumbs"
+        self.blur_dir = cache_dir / "blur"
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.thumbs_dir.mkdir(parents=True, exist_ok=True)
+        self.blur_dir.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -94,15 +96,18 @@ class PhotoCache:
                 img = img.convert("RGB")
             img.thumbnail((target_width, target_height), Image.Resampling.LANCZOS)
             width, height = img.size
-            img.save(dest_path, format="JPEG", quality=jpeg_quality, optimize=True)
+            img.save(dest_path, format="JPEG", quality=jpeg_quality)
 
-        # Invalidate any previously cached gallery thumbnail for this photo
-        thumb_path = self.thumbs_dir / f"{Path(cached_name).stem}.jpg"
-        if thumb_path.exists():
-            try:
-                thumb_path.unlink()
-            except OSError:
-                pass
+        # Invalidate any previously cached gallery thumbnail or blur background for this photo
+        for derived in (
+            self.thumbs_dir / f"{Path(cached_name).stem}.jpg",
+            self.blur_dir / f"{Path(cached_name).stem}.jpg",
+        ):
+            if derived.exists():
+                try:
+                    derived.unlink()
+                except OSError:
+                    pass
 
         self._upsert_row(meta, synced_at, width, height, cached_name, "image")
 
@@ -194,6 +199,9 @@ class PhotoCache:
                 thumb_path = self.thumbs_dir / f"{Path(r['cached_name']).stem}.jpg"
                 if thumb_path.exists():
                     thumb_path.unlink()
+                blur_path = self.blur_dir / f"{Path(r['cached_name']).stem}.jpg"
+                if blur_path.exists():
+                    blur_path.unlink()
                 removed += 1
         return removed
 
@@ -215,9 +223,41 @@ class PhotoCache:
                 if img.mode != "RGB":
                     img = img.convert("RGB")
                 img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
-                img.save(tmp_path, format="JPEG", quality=80, optimize=True)
+                img.save(tmp_path, format="JPEG", quality=80)
             tmp_path.replace(thumb_path)
             return thumb_path
+        except Exception:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+            return None
+
+    def get_blur_bg_path(self, cached_name: str, max_size: int = 64) -> Path | None:
+        """Return (or lazily generate) a tiny pre-blurred JPEG for zero-CPU CSS blur-fill."""
+        clean_name = Path(cached_name).name
+        src_path = self.cache_dir / clean_name
+        if not src_path.is_file() or src_path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            return None
+
+        self.blur_dir.mkdir(parents=True, exist_ok=True)
+        blur_path = self.blur_dir / f"{src_path.stem}.jpg"
+        if blur_path.is_file() and blur_path.stat().st_mtime >= src_path.stat().st_mtime:
+            return blur_path
+
+        tmp_path = self.blur_dir / f"{src_path.stem}.{random.randint(1000, 999999)}.tmp.jpg"
+        try:
+            with Image.open(src_path) as img:
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.thumbnail((max_size, max_size), Image.Resampling.BILINEAR)
+                img = img.filter(ImageFilter.GaussianBlur(radius=3))
+                img = ImageEnhance.Color(img).enhance(1.2)
+                img = ImageEnhance.Brightness(img).enhance(0.55)
+                img.save(tmp_path, format="JPEG", quality=72)
+            tmp_path.replace(blur_path)
+            return blur_path
         except Exception:
             if tmp_path.exists():
                 try:
@@ -269,6 +309,7 @@ class PhotoCache:
                 "media_type": r["media_type"],
                 "url": f"/photos/{r['cached_name']}",
                 "thumb_url": f"/photos/thumb/{r['cached_name']}" if r["media_type"] != "video" else None,
+                "blur_url": f"/photos/blur/{r['cached_name']}" if r["media_type"] != "video" else None,
             }
             for r in rows
             if (self.cache_dir / r["cached_name"]).exists()
@@ -278,6 +319,24 @@ class PhotoCache:
             random.shuffle(items)
 
         return items
+
+    def playlist_count(
+        self,
+        source: str,
+        max_photos: int = 100,
+        include_videos: bool = True,
+    ) -> int:
+        """Fast count of selected playlist items without per-file stat syscalls."""
+        media_filter = "" if include_videos else "AND media_type != 'video'"
+        with self._connect() as conn:
+            row = conn.execute(
+                f"SELECT COUNT(*) AS c FROM photos WHERE source = ? {media_filter}",
+                (source,),
+            ).fetchone()
+        total = int(row["c"]) if row else 0
+        if max_photos > 0:
+            return min(total, int(max_photos))
+        return total
 
     def count(self, source: str | None = None) -> int:
         with self._connect() as conn:

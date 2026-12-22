@@ -314,10 +314,34 @@ class SystemMonitor:
         self.started_at = time.time()
         self._prev_cpu: tuple[int, int] | None = None
         self._cached_display: dict[str, Any] | None = None
+        self._cached_touch: tuple[float, dict[str, Any]] | None = None
+        self._cached_cache_bytes: tuple[float, int] | None = None
         self._lock = threading.Lock()
 
-    def detect_touch_display(self) -> dict[str, Any]:
-        return detect_touch_display()
+    def detect_touch_display(self, refresh: bool = False) -> dict[str, Any]:
+        forced = os.environ.get("RASPIXTURE_FORCE_TOUCH", "").strip().lower()
+        if forced in ("1", "true", "yes"):
+            return {"detected": True, "devices": ["Simulated Touch Display"]}
+        now = time.monotonic()
+        if not refresh and self._cached_touch is not None and (now - self._cached_touch[0]) < 60.0:
+            return dict(self._cached_touch[1])
+        info = detect_touch_display()
+        self._cached_touch = (now, info)
+        return dict(info)
+
+    def invalidate_cache_size(self) -> None:
+        self._cached_cache_bytes = None
+
+    def _cached_media_bytes(self) -> int:
+        now = time.monotonic()
+        if self._cached_cache_bytes is not None and (now - self._cached_cache_bytes[0]) < 30.0:
+            return self._cached_cache_bytes[1]
+        size = self._dir_size(self.data_dir / "cache")
+        db_path = self.data_dir / "index.db"
+        if db_path.is_file():
+            size += db_path.stat().st_size
+        self._cached_cache_bytes = (now, size)
+        return size
 
     def detect_display_info(self, refresh: bool = False) -> dict[str, Any]:
         if self._cached_display is None or refresh:
@@ -343,10 +367,7 @@ class SystemMonitor:
             hw_model = self._macos_model()
 
         disk = shutil.disk_usage(self.data_dir if self.data_dir.exists() else Path("/"))
-        cache_bytes = self._dir_size(self.data_dir / "cache")
-        db_path = self.data_dir / "index.db"
-        if db_path.is_file():
-            cache_bytes += db_path.stat().st_size
+        cache_bytes = self._cached_media_bytes()
 
         return {
             "timestamp": datetime.now(timezone.utc).isoformat(),

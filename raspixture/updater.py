@@ -22,10 +22,11 @@ from . import __version__
 logger = logging.getLogger("raspixture.updater")
 
 GITHUB_API_BASE = "https://api.github.com"
+DEFAULT_GITHUB_REPO = "choongsoo/RasPixture"
 USER_AGENT = f"RasPixture/{__version__} (+https://github.com/choongsoo/RasPixture)"
 
 # Code paths managed by the updater (data/, .venv/, and .git/ are NEVER touched)
-MANAGED_FILES = ("main.py", "requirements.txt", "README.md", "LICENSE", ".gitignore")
+MANAGED_FILES = ("main.py", "requirements.txt", "README.md", "CHANGELOG.md", "LICENSE", ".gitignore")
 MANAGED_DIRS = ("raspixture", "static", "deploy", "tests")
 PRESERVED_RELATIVE_PATHS = {
     "deploy/launch_kiosk.sh",
@@ -107,6 +108,41 @@ def detect_git_remote_repo(base_dir: Path) -> str:
         except OSError:
             pass
     return ""
+
+
+def parse_changelog_markdown(text: str, max_entries: int = 12) -> list[dict[str, Any]]:
+    """Parse structured '## vX.Y.Z — YYYY-MM-DD' sections and bullet points from CHANGELOG.md."""
+    entries: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        heading_match = re.match(r"^##\s+(.+)$", line)
+        if heading_match:
+            if current is not None:
+                entries.append(current)
+                if len(entries) >= max_entries:
+                    current = None
+                    break
+            heading = heading_match.group(1).strip()
+            parts = re.split(r"\s+[—–-]\s+", heading, maxsplit=1)
+            ver = parts[0].strip()
+            dt = parts[1].strip() if len(parts) > 1 else ""
+            current = {
+                "version": ver,
+                "date": dt,
+                "title": heading,
+                "items": [],
+            }
+            continue
+        if current is not None and re.match(r"^[-*]\s+", line):
+            item_text = re.sub(r"^[-*]\s+", "", line).strip()
+            if item_text:
+                current["items"].append(item_text)
+    if current is not None and len(entries) < max_entries:
+        entries.append(current)
+    return entries
 
 
 def _git_output(base_dir: Path, args: list[str]) -> str:
@@ -202,6 +238,11 @@ class UpdateManager:
         self.session.headers.setdefault("User-Agent", USER_AGENT)
         self.session.headers.setdefault("Accept", "application/vnd.github+json")
         self.timeout = timeout
+        self._cached_git_meta: dict[str, str] | None = None
+        self._cached_local_version: dict[str, Any] | None = None
+        self._cached_version_mtime: float | None = None
+        self._cached_changelog: list[dict[str, Any]] | None = None
+        self._cached_changelog_mtime: float | None = None
 
         self.state: dict[str, Any] = {
             "status": "idle",  # idle | checking | downloading | installing | restarting | updated | error
@@ -213,20 +254,97 @@ class UpdateManager:
             "branch": "main",
             "update_available": False,
             "latest": None,
+            "latest_changes": None,
             "changelog": [],
             "commits_behind": 0,
             "restart_required": False,
         }
 
+    def _get_git_meta(self, refresh: bool = False) -> dict[str, str]:
+        if self._cached_git_meta is None or refresh:
+            self._cached_git_meta = {
+                "sha": _git_output(self.base_dir, ["rev-parse", "HEAD"]),
+                "tag": _git_output(self.base_dir, ["describe", "--tags", "--exact-match"]),
+                "branch": _git_output(self.base_dir, ["rev-parse", "--abbrev-ref", "HEAD"]),
+                "date": _git_output(self.base_dir, ["log", "-1", "--format=%cI"]),
+                "repo": detect_git_remote_repo(self.base_dir),
+            }
+        return self._cached_git_meta
+
+    def invalidate_local_cache(self) -> None:
+        self._cached_git_meta = None
+        self._cached_local_version = None
+        self._cached_version_mtime = None
+        self._cached_changelog = None
+        self._cached_changelog_mtime = None
+
+    def get_local_changelog(self, refresh: bool = False) -> list[dict[str, Any]]:
+        """Read and cache parsed entries from local CHANGELOG.md."""
+        cl_path = self.base_dir / "CHANGELOG.md"
+        cl_mtime: float | None = None
+        if cl_path.is_file():
+            try:
+                cl_mtime = cl_path.stat().st_mtime
+            except OSError:
+                cl_mtime = None
+        if (
+            not refresh
+            and self._cached_changelog is not None
+            and cl_mtime == self._cached_changelog_mtime
+        ):
+            return list(self._cached_changelog)
+        entries: list[dict[str, Any]] = []
+        if cl_mtime is not None:
+            try:
+                entries = parse_changelog_markdown(cl_path.read_text(encoding="utf-8", errors="ignore"))
+            except OSError:
+                entries = []
+        self._cached_changelog = entries
+        self._cached_changelog_mtime = cl_mtime
+        return list(entries)
+
+    def _fetch_remote_latest_changes(self, repo: str, ref: str) -> dict[str, Any] | None:
+        """Fetch remote CHANGELOG.md at ref and return its top release entry if available."""
+        if not repo or not ref:
+            return None
+        try:
+            resp = self.session.get(
+                f"{GITHUB_API_BASE}/repos/{repo}/contents/CHANGELOG.md?ref={ref}",
+                headers={"Accept": "application/vnd.github.raw"},
+                timeout=min(10, self.timeout),
+            )
+            if resp.status_code == 200 and resp.text:
+                entries = parse_changelog_markdown(resp.text, max_entries=1)
+                if entries:
+                    return entries[0]
+        except Exception:
+            pass
+        return None
+
     def effective_repo(self, updater_cfg: dict[str, Any]) -> str:
         configured = normalize_github_repo(updater_cfg.get("repo"))
         if configured:
             return configured
-        return detect_git_remote_repo(self.base_dir)
+        detected = self._get_git_meta()["repo"]
+        return detected or DEFAULT_GITHUB_REPO
 
-    def get_local_version(self) -> dict[str, Any]:
-        stored: dict[str, Any] = {}
+    def get_local_version(self, refresh: bool = False) -> dict[str, Any]:
+        ver_mtime: float | None = None
         if self.version_file.is_file():
+            try:
+                ver_mtime = self.version_file.stat().st_mtime
+            except OSError:
+                ver_mtime = None
+
+        if (
+            not refresh
+            and self._cached_local_version is not None
+            and ver_mtime == self._cached_version_mtime
+        ):
+            return dict(self._cached_local_version)
+
+        stored: dict[str, Any] = {}
+        if ver_mtime is not None:
             try:
                 raw = json.loads(self.version_file.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
@@ -234,10 +352,11 @@ class UpdateManager:
             except (OSError, json.JSONDecodeError):
                 pass
 
-        git_sha = _git_output(self.base_dir, ["rev-parse", "HEAD"])
-        git_tag = _git_output(self.base_dir, ["describe", "--tags", "--exact-match"])
-        git_branch = _git_output(self.base_dir, ["rev-parse", "--abbrev-ref", "HEAD"])
-        git_date = _git_output(self.base_dir, ["log", "-1", "--format=%cI"])
+        git_meta = self._get_git_meta(refresh=refresh)
+        git_sha = git_meta["sha"]
+        git_tag = git_meta["tag"]
+        git_branch = git_meta["branch"]
+        git_date = git_meta["date"]
 
         # Prefer version.json when an in-app tarball update has been installed
         commit = str(stored.get("commit") or git_sha or "")
@@ -246,7 +365,7 @@ class UpdateManager:
         installed_at = stored.get("installed_at") or git_date or None
         source = "updater" if stored.get("commit") or stored.get("tag") else ("git" if git_sha else "package")
 
-        return {
+        info = {
             "version": version,
             "tag": tag,
             "commit": commit,
@@ -254,16 +373,20 @@ class UpdateManager:
             "branch": str(stored.get("branch") or git_branch or ""),
             "installed_at": installed_at,
             "source": source,
-            "detected_repo": detect_git_remote_repo(self.base_dir),
+            "detected_repo": git_meta["repo"],
         }
+        self._cached_local_version = info
+        self._cached_version_mtime = ver_mtime
+        return dict(info)
 
     def status_payload(self, updater_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
         local = self.get_local_version()
-        repo = self.state.get("repo") or (self.effective_repo(updater_cfg) if updater_cfg else local["detected_repo"])
+        repo = self.state.get("repo") or (self.effective_repo(updater_cfg) if updater_cfg else (local["detected_repo"] or DEFAULT_GITHUB_REPO))
         return {
             **self.state,
             "repo": repo,
             "local": local,
+            "release_notes": self.get_local_changelog(),
         }
 
     def _raise_github_error(self, resp: requests.Response, repo: str) -> None:
@@ -334,6 +457,7 @@ class UpdateManager:
                     "last_error": None,
                     "update_available": result["update_available"],
                     "latest": result["latest"],
+                    "latest_changes": result.get("latest_changes"),
                     "changelog": result["changelog"],
                     "commits_behind": result["commits_behind"],
                     "message": (
@@ -411,10 +535,13 @@ class UpdateManager:
         if update_available and not changelog and summary:
             changelog.append({"sha": sha[:7], "message": summary})
 
+        latest_changes = self._fetch_remote_latest_changes(repo, sha) if update_available else None
+
         return {
             "update_available": update_available,
             "commits_behind": commits_behind,
             "changelog": changelog,
+            "latest_changes": latest_changes,
             "latest": {
                 "display": f"{branch}@{sha[:7]}",
                 "commit": sha,
@@ -448,11 +575,20 @@ class UpdateManager:
         local_ver = local.get("tag") or local.get("version") or __version__
         update_available = is_newer_version(tag, local_ver)
         changelog = [{"sha": tag, "message": line.lstrip("-* ").strip()} for line in body.splitlines() if line.strip()][:15]
+        latest_changes = self._fetch_remote_latest_changes(repo, tag) if update_available else None
+        if update_available and latest_changes is None and changelog:
+            latest_changes = {
+                "version": tag,
+                "date": published_at[:10] if published_at else "",
+                "title": name,
+                "items": [c["message"] for c in changelog],
+            }
 
         return {
             "update_available": update_available,
             "commits_behind": 1 if update_available else 0,
             "changelog": changelog,
+            "latest_changes": latest_changes,
             "latest": {
                 "display": tag,
                 "commit": "",
@@ -581,12 +717,14 @@ class UpdateManager:
             tmp_ver = self.version_file.with_suffix(".tmp")
             tmp_ver.write_text(json.dumps(installed_meta, indent=2), encoding="utf-8")
             tmp_ver.replace(self.version_file)
+            self.invalidate_local_cache()
 
             self.state.update(
                 {
                     "status": "updated",
                     "update_available": False,
                     "commits_behind": 0,
+                    "latest_changes": None,
                     "changelog": [],
                     "last_error": None,
                     "restart_required": True,
