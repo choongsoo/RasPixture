@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import requests
 from PIL import ExifTags, Image, ImageDraw, ImageFont
@@ -252,6 +252,7 @@ class NixplayClient:
         sleep_fn: Any = None,
     ) -> None:
         self.timeout = timeout
+        self._owns_session = session is None
         self.session = session or requests.Session()
         self.request_delay = max(0.0, float(request_delay))
         self.sleep_fn = sleep_fn or time.sleep
@@ -265,6 +266,10 @@ class NixplayClient:
             }
         )
         self.token: str | None = None
+
+    def close(self) -> None:
+        if self._owns_session:
+            self.session.close()
 
     def _throttle(self, min_interval: float) -> None:
         if min_interval <= 0:
@@ -528,8 +533,6 @@ class NixplayClient:
     def list_album_photos(
         self, album_identifier: str, hint_urls: list[str] | None = None
     ) -> list[dict[str, Any]]:
-        from urllib.parse import quote
-
         enc_id = quote(str(album_identifier), safe="")
         raw_candidates: list[str] = []
         for h in hint_urls or []:
@@ -786,6 +789,21 @@ class NixplaySource:
 
         delay = float(cfg["source"].get("request_delay_seconds", 1.5))
         client = NixplayClient(request_delay=delay)
+        try:
+            return self._sync_with_client(client, cache, cfg, target_album, delay, _emit)
+        finally:
+            if hasattr(client, "close"):
+                client.close()
+
+    def _sync_with_client(
+        self,
+        client: NixplayClient,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        target_album: str,
+        delay: float,
+        _emit: Any,
+    ) -> dict[str, Any]:
         _emit("connecting", 0, 0, "Signing in to Nixplay...")
         client.login(self.email, self.password, session_credential=self.session_cookie)
         _emit("listing", 0, 0, f"Loading '{target_album}'...")
@@ -903,12 +921,17 @@ class GooglePhotosClient:
         sleep_fn: Any = None,
     ) -> None:
         self.timeout = timeout
+        self._owns_session = session is None
         self.session = session or requests.Session()
         self.request_delay = max(0.0, float(request_delay))
         self.sleep_fn = sleep_fn or time.sleep
         self._last_request_at: float | None = None
         self.session.headers.setdefault("User-Agent", self.USER_AGENT)
         self.session.headers.setdefault("Accept-Language", "en-US,en;q=0.9")
+
+    def close(self) -> None:
+        if self._owns_session:
+            self.session.close()
 
     def _throttle(self) -> None:
         if self.request_delay <= 0:
@@ -1137,6 +1160,20 @@ class GooglePhotosSource:
 
         delay = float(cfg["source"].get("request_delay_seconds", 1.5))
         client = GooglePhotosClient(request_delay=delay)
+        try:
+            return self._sync_with_client(client, cache, cfg, url, _emit)
+        finally:
+            if hasattr(client, "close"):
+                client.close()
+
+    def _sync_with_client(
+        self,
+        client: GooglePhotosClient,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        url: str,
+        _emit: Any,
+    ) -> dict[str, Any]:
         _emit("connecting", 0, 0, "Opening Google Photos shared album...")
         album_info = client.list_album_items(url)
         album_title = album_info["album_title"]
@@ -1278,11 +1315,16 @@ class ApplePhotosClient:
         sleep_fn: Any = None,
     ) -> None:
         self.timeout = timeout
+        self._owns_session = session is None
         self.session = session or requests.Session()
         self.request_delay = max(0.0, float(request_delay))
         self.sleep_fn = sleep_fn or time.sleep
         self._last_request_at: float | None = None
         self.session.headers.setdefault("User-Agent", self.USER_AGENT)
+
+    def close(self) -> None:
+        if self._owns_session:
+            self.session.close()
 
     def _throttle(self) -> None:
         if self.request_delay <= 0:
@@ -1483,6 +1525,20 @@ class ApplePhotosSource:
 
         delay = float(cfg["source"].get("request_delay_seconds", 1.5))
         client = ApplePhotosClient(request_delay=delay)
+        try:
+            return self._sync_with_client(client, cache, cfg, url, _emit)
+        finally:
+            if hasattr(client, "close"):
+                client.close()
+
+    def _sync_with_client(
+        self,
+        client: ApplePhotosClient,
+        cache: PhotoCache,
+        cfg: dict[str, Any],
+        url: str,
+        _emit: Any,
+    ) -> dict[str, Any]:
         _emit("connecting", 0, 0, "Connecting to Apple iCloud Shared Album...")
         album_info = client.list_album_items(url)
         token = album_info["token"]

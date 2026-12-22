@@ -2821,11 +2821,13 @@
 
     const $ = (id) => document.getElementById(id);
 
+    let toastTimerId = null;
     function showToast(msg) {
       const t = $("toast");
       t.textContent = msg;
       t.classList.add("show");
-      setTimeout(() => t.classList.remove("show"), 2600);
+      clearTimeout(toastTimerId);
+      toastTimerId = setTimeout(() => t.classList.remove("show"), 2600);
     }
 
     /* Navigation: Bottom Tabs & Drill-In Settings */
@@ -3395,7 +3397,7 @@
       if (status.power) {
         currentPower = status.power;
         const pCls = status.power.is_on ? "pill-ok" : "pill-warn";
-        $("stat-power").innerHTML = `<span class="pill ${pCls}">${status.power.is_on ? "ON" : "OFF"}</span> (${status.power.reason})`;
+        $("stat-power").innerHTML = `<span class="pill ${pCls}">${status.power.is_on ? "ON" : "OFF"}</span> (${escapeHtml(status.power.reason || "")})`;
         $("btn-power-text").textContent = status.power.is_on ? "Screen Off" : "Screen On";
       }
       if (status.now_playing) {
@@ -3660,27 +3662,34 @@
 
     async function saveSettings(extraPatch = {}) {
       const payload = collectConfigPayload(extraPatch);
-
-      const res = await apiFetch("/api/config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      lastSavedConfig = data.config;
-      populateForm(data.config);
-      savedConfigJson = JSON.stringify(collectConfigPayload());
-      updateUnsavedState();
-      if (previewOpen) {
-        syncQuickTweaksFromForm();
-        pushDraftToPreview();
+      try {
+        const res = await apiFetch("/api/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.config) {
+          showToast(data.error || "Failed to save settings");
+          return;
+        }
+        lastSavedConfig = data.config;
+        populateForm(data.config);
+        savedConfigJson = JSON.stringify(collectConfigPayload());
+        updateUnsavedState();
+        if (previewOpen) {
+          syncQuickTweaksFromForm();
+          pushDraftToPreview();
+        }
+        updateStatusUI(data.status);
+        galleryStale = true;
+        if (activeTab === "gallery") {
+          loadGallery(false).catch(() => {});
+        }
+        showToast("Settings saved & applied");
+      } catch (err) {
+        showToast("Failed to save settings: " + (err.message || "Network error"));
       }
-      updateStatusUI(data.status);
-      galleryStale = true;
-      if (activeTab === "gallery") {
-        loadGallery(false).catch(() => {});
-      }
-      showToast("Settings saved & applied");
     }
 
     async function showSetupScreen() {
@@ -4685,7 +4694,7 @@
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");

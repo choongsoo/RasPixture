@@ -2,6 +2,13 @@
 
 All notable changes to **RasPixture** are documented in this file. The Web UI Software Updates screen reads this file to show what each update provides.
 
+## v1.1.1 — 2026-12-22
+- **Instant Live Display UI Updates:** Fixed photo captions showing an empty box when toggled on, ensured Calendar/Weather/Panel Date-Time autoscaling always runs after font/field/orientation changes, and applied `ken-burns` transition toggles immediately to the active slide.
+- **Weather Location & Unit Refresh Fix:** Immediately invalidates stale weather data when changing location, provider, or units, and fixed a background trigger race in weather and sync loops.
+- **Stable Slideshow Playback on UI Saves:** Pure UI setting changes (clock, date, calendar, weather, captions) no longer reshuffle or shift the active slide; playlist updates now preserve the active slide by ID or advance cleanly if filtered out.
+- **Reliable Display WebSocket Watchdog:** Added a client-side 30s ping/pong heartbeat and automatic reconnect on `/display` so live setting changes never stall after display sleep/wake.
+- **Reliability & Resource Cleanup:** Fixed SQLite connection leaks (now explicitly closed with WAL mode), closed temporary HTTP sessions after photo sync/tests and shutdown, added thread-safety locks to config/weather/holiday caches, removed per-request config deep copies in auth middleware, and hardened HTML escaping and save error handling across the UI.
+
 ## v1.1.0 — 2026-12-22
 - **Major CPU & GPU Optimization:** Fixed an infinite WebSocket `now_playing` echo loop that caused high Chromium and Python CPU usage on Raspberry Pi.
 - **Smoother Raspberry Pi Display:** Replaced full-screen real-time CSS `blur(28px)` backgrounds with tiny pre-rendered blurred thumbnails (`/photos/blur/`), removed expensive `backdrop-filter` blurs on overlays, throttled clock DOM updates, and added native Wayland + GPU flags for Chromium kiosk mode.

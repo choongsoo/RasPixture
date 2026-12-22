@@ -30,22 +30,20 @@ class RingBufferLogHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             msg = self.format(record) if self.formatter else record.getMessage()
-            entry = {
-                "seq": self._next_seq(),
-                "ts": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
-                "level": record.levelname,
-                "logger": record.name,
-                "message": msg,
-            }
+            ts = datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat()
             with self._lock:
-                self._records.append(entry)
+                self._seq += 1
+                self._records.append(
+                    {
+                        "seq": self._seq,
+                        "ts": ts,
+                        "level": record.levelname,
+                        "logger": record.name,
+                        "message": msg,
+                    }
+                )
         except Exception:
             pass
-
-    def _next_seq(self) -> int:
-        with self._lock:
-            self._seq += 1
-            return self._seq
 
     def get_entries(self, level: str | None = None, limit: int = 250) -> list[dict[str, Any]]:
         lvl = (level or "").upper()

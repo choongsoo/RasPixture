@@ -1875,6 +1875,105 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(clr_res.status, 200)
         self.assertEqual(self.nf.current_status()["sync_history"], [])
 
+    async def test_live_ui_update_broadcasts_and_weather_invalidation(self):
+        from unittest.mock import AsyncMock
+
+        login_res = await self.nf.handle_login_submit(
+            FakeJsonReq({"password": DEFAULT_ADMIN_PASSWORD}, app=self.app, path="/login")  # type: ignore[arg-type]
+        )
+        cookie_val = login_res.cookies[SESSION_COOKIE_NAME].value
+
+        ws_display = AsyncMock()
+        self.nf.websockets.add(ws_display)
+        try:
+            # Configure Seattle weather first and seed its cached snapshot
+            self.nf.config_store.update(
+                {"weather": {"enabled": True, "location": "Seattle, WA", "units": "imperial", "provider": "open-meteo"}}
+            )
+            self.nf.weather.snapshot = {
+                "provider": "open-meteo",
+                "location_query": "Seattle, WA",
+                "location_name": "Seattle, WA",
+                "units": "imperial",
+                "current": {"temp": 55},
+                "forecast": [],
+            }
+
+            # 1. Pure UI change (Clock/Date/Calendar/Caption) broadcasts display_update WITHOUT reshuffling playlist
+            ui_req = FakeJsonReq(
+                {
+                    "slideshow": {
+                        "show_clock": True,
+                        "show_date": True,
+                        "show_caption": True,
+                        "clock_style": "pill",
+                        "time_format": "24h",
+                    },
+                    "calendar": {
+                        "enabled": True,
+                        "panel_show_time": True,
+                        "panel_show_date": True,
+                        "font_size": 120,
+                    },
+                },
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/config",
+            )
+            res = await auth_middleware(ui_req, self.nf.handle_put_config)  # type: ignore[arg-type]
+            self.assertEqual(res.status, 200)
+            self.assertGreaterEqual(ws_display.send_str.await_count, 1)
+            msg1 = json.loads(ws_display.send_str.await_args_list[-1].args[0])
+            self.assertEqual(msg1["type"], "display_update")
+            self.assertTrue(msg1["slideshow"]["show_clock"])
+            self.assertTrue(msg1["slideshow"]["show_date"])
+            self.assertEqual(msg1["slideshow"]["time_format"], "24h")
+            self.assertTrue(msg1["calendar"]["enabled"])
+            self.assertTrue(msg1["calendar"]["panel_show_time"])
+            self.assertNotIn("playlist", msg1)
+            # Weather snapshot stays intact when weather identity did not change
+            self.assertIsNotNone(msg1["weather_data"]["snapshot"])
+
+            # 2. Changing weather location/units immediately clears stale snapshot before broadcasting
+            w_req = FakeJsonReq(
+                {
+                    "weather": {
+                        "enabled": True,
+                        "location": "New York, NY",
+                        "units": "metric",
+                    }
+                },
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/config",
+            )
+            res2 = await auth_middleware(w_req, self.nf.handle_put_config)  # type: ignore[arg-type]
+            self.assertEqual(res2.status, 200)
+            msg2 = json.loads(ws_display.send_str.await_args_list[-1].args[0])
+            self.assertEqual(msg2["type"], "display_update")
+            self.assertEqual(msg2["weather_config"]["location"], "New York, NY")
+            self.assertEqual(msg2["weather_config"]["units"], "metric")
+            self.assertIsNone(msg2["weather_data"]["snapshot"])
+
+            # 3. Changing sort_order or include_videos DOES broadcast updated playlist
+            pl_req = FakeJsonReq(
+                {
+                    "source": {"sort_order": "oldest"},
+                    "slideshow": {"include_videos": False},
+                },
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/config",
+            )
+            res3 = await auth_middleware(pl_req, self.nf.handle_put_config)  # type: ignore[arg-type]
+            self.assertEqual(res3.status, 200)
+            msg3 = json.loads(ws_display.send_str.await_args_list[-1].args[0])
+            self.assertEqual(msg3["type"], "display_update")
+            self.assertIn("playlist", msg3)
+            self.assertGreater(len(msg3["playlist"]), 0)
+        finally:
+            self.nf.websockets.discard(ws_display)
+
 
 if __name__ == "__main__":
     unittest.main()

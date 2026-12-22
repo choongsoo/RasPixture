@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import secrets
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -168,11 +169,14 @@ VALID_UPDATE_CHANNELS = {"branch", "releases"}
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
-    result = copy.deepcopy(base)
+    result: dict[str, Any] = {}
+    for key, value in base.items():
+        if key in override and isinstance(override[key], dict) and isinstance(value, dict):
+            result[key] = _deep_merge(value, override[key])
+        elif key not in override:
+            result[key] = copy.deepcopy(value)
     for key, value in override.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = _deep_merge(result[key], value)
-        else:
+        if key not in result:
             result[key] = copy.deepcopy(value)
     return result
 
@@ -354,6 +358,7 @@ class ConfigStore:
     def __init__(self, config_path: Path) -> None:
         self.config_path = config_path
         self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self._config = self._load()
 
     def _load(self) -> dict[str, Any]:
@@ -376,8 +381,14 @@ class ConfigStore:
         tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         tmp.replace(self.config_path)
 
+    def get_session_secret(self) -> str:
+        """Fast lock-protected read of the session secret without deep-copying config."""
+        with self._lock:
+            return str(self._config["auth"]["session_secret"])
+
     def get(self, mask_secrets: bool = False) -> dict[str, Any]:
-        cfg = copy.deepcopy(self._config)
+        with self._lock:
+            cfg = copy.deepcopy(self._config)
         if mask_secrets:
             if cfg["source"].get("nixplay_password"):
                 cfg["source"]["nixplay_password"] = "********"
@@ -389,26 +400,31 @@ class ConfigStore:
         return cfg
 
     def get_effective_nixplay_credentials(self) -> tuple[str, str, str]:
-        email = os.environ.get("NIXPLAY_USERNAME") or self._config["source"].get("nixplay_email", "")
-        password = os.environ.get("NIXPLAY_PASSWORD") or self._config["source"].get("nixplay_password", "")
-        cookie = os.environ.get("NIXPLAY_COOKIE") or self._config["source"].get("nixplay_session_cookie", "")
+        with self._lock:
+            src = self._config["source"]
+            email = os.environ.get("NIXPLAY_USERNAME") or src.get("nixplay_email", "")
+            password = os.environ.get("NIXPLAY_PASSWORD") or src.get("nixplay_password", "")
+            cookie = os.environ.get("NIXPLAY_COOKIE") or src.get("nixplay_session_cookie", "")
         return email, password, cookie
 
     def update(self, patch: dict[str, Any]) -> dict[str, Any]:
         patch = copy.deepcopy(patch)
         # Never allow external config PATCH/PUT to overwrite auth hashes directly
         patch.pop("auth", None)
-        if isinstance(patch.get("source"), dict):
-            if patch["source"].get("nixplay_password") == "********":
-                patch["source"]["nixplay_password"] = self._config["source"].get("nixplay_password", "")
-            if patch["source"].get("nixplay_session_cookie") == "********":
-                patch["source"]["nixplay_session_cookie"] = self._config["source"].get("nixplay_session_cookie", "")
-        updated = sanitize_config(_deep_merge(self._config, patch))
-        self._config = updated
-        self._save(updated)
-        return self.get()
+        with self._lock:
+            if isinstance(patch.get("source"), dict):
+                if patch["source"].get("nixplay_password") == "********":
+                    patch["source"]["nixplay_password"] = self._config["source"].get("nixplay_password", "")
+                if patch["source"].get("nixplay_session_cookie") == "********":
+                    patch["source"]["nixplay_session_cookie"] = self._config["source"].get("nixplay_session_cookie", "")
+            updated = sanitize_config(_deep_merge(self._config, patch))
+            self._config = updated
+            self._save(updated)
+            return copy.deepcopy(self._config)
 
     def set_password(self, new_password: str) -> None:
-        self._config["auth"]["password_hash"] = hash_password(new_password)
-        self._config["auth"]["is_default_password"] = False
-        self._save(self._config)
+        pw_hash = hash_password(new_password)
+        with self._lock:
+            self._config["auth"]["password_hash"] = pw_hash
+            self._config["auth"]["is_default_password"] = False
+            self._save(self._config)

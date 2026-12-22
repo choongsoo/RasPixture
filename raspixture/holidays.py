@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -534,6 +535,7 @@ class HolidayService:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         self.session = session or requests.Session()
         self.timeout = timeout
+        self._lock = threading.Lock()
         self._cache: dict[str, Any] = self._load_cache()
 
     def _load_cache(self) -> dict[str, Any]:
@@ -549,8 +551,10 @@ class HolidayService:
 
     def _save_cache(self) -> None:
         try:
+            with self._lock:
+                snapshot = json.dumps(self._cache, indent=2)
             tmp = self.cache_path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._cache, indent=2), encoding="utf-8")
+            tmp.write_text(snapshot, encoding="utf-8")
             tmp.replace(self.cache_path)
         except OSError:
             pass
@@ -560,7 +564,8 @@ class HolidayService:
     ) -> list[dict[str, Any]]:
         cc = country_code.upper().strip()
         key = f"{year}:{cc}"
-        cached = self._cache.get(key)
+        with self._lock:
+            cached = self._cache.get(key)
         now = time.time()
         if isinstance(cached, dict) and (now - float(cached.get("ts", 0))) < self.CACHE_TTL_SECONDS:
             items = cached.get("items")
@@ -604,7 +609,8 @@ class HolidayService:
                                 }
                             )
                         if parsed:
-                            self._cache[key] = {"ts": now, "items": parsed}
+                            with self._lock:
+                                self._cache[key] = {"ts": now, "items": parsed}
                             self._save_cache()
                             return parsed
             except Exception as exc:

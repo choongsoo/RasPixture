@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 import requests
 
@@ -191,6 +191,7 @@ class WeatherService:
         self.session = session or requests.Session()
         self.session.headers.setdefault("User-Agent", USER_AGENT)
         self.session.headers.setdefault("Accept", "application/json")
+        self._lock = threading.Lock()
         self._geo_cache: dict[str, dict[str, Any]] = {}
         self.last_error: str | None = None
         self.snapshot: dict[str, Any] | None = self._load_cache()
@@ -207,9 +208,10 @@ class WeatherService:
         return None
 
     def _save_cache(self, data: dict[str, Any]) -> None:
-        tmp = self.cache_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        tmp.replace(self.cache_path)
+        with self._lock:
+            tmp = self.cache_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            tmp.replace(self.cache_path)
 
     def state_payload(self) -> dict[str, Any]:
         return {
@@ -236,8 +238,10 @@ class WeatherService:
             }
 
         cache_key = raw.lower()
-        if cache_key in self._geo_cache:
-            return dict(self._geo_cache[cache_key])
+        with self._lock:
+            cached_geo = self._geo_cache.get(cache_key)
+        if cached_geo is not None:
+            return dict(cached_geo)
 
         def _query_open_meteo_geo(name: str, count: int = 8) -> list[dict[str, Any]]:
             resp = self.session.get(
@@ -284,7 +288,8 @@ class WeatherService:
             "latitude": float(chosen["latitude"]),
             "longitude": float(chosen["longitude"]),
         }
-        self._geo_cache[cache_key] = resolved
+        with self._lock:
+            self._geo_cache[cache_key] = resolved
         return dict(resolved)
 
     def _fetch_air_quality(self, lat: float, lon: float) -> tuple[int | None, dict[str, int]]:
@@ -600,10 +605,10 @@ class WeatherService:
         return current_obj, forecast_list
 
     def _fetch_wttr(
-        self, lat: float, lon: float, location_query: str, units: str, forecast_days: int
+        self, lat: float, lon: float, units: str, forecast_days: int
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         is_imp = units == "imperial"
-        target = f"{lat:.4f},{lon:.4f}" if lat is not None and lon is not None else quote(location_query)
+        target = f"{lat:.4f},{lon:.4f}"
         resp = self.session.get(
             f"https://wttr.in/{target}",
             params={"format": "j1"},
@@ -683,7 +688,7 @@ class WeatherService:
         elif provider == "nws":
             current_obj, forecast_list = self._fetch_nws(lat, lon, units, forecast_days)
         elif provider == "wttr":
-            current_obj, forecast_list = self._fetch_wttr(lat, lon, location, units, forecast_days)
+            current_obj, forecast_list = self._fetch_wttr(lat, lon, units, forecast_days)
         else:
             raise ValueError(f"Unsupported weather provider: {provider}")
 

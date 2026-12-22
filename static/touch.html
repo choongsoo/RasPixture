@@ -354,8 +354,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      background: rgba(7, 10, 15, 0.84);
-      backdrop-filter: blur(8px);
+      background: rgba(7, 10, 15, 0.9);
     }
     #reboot-modal.visible { display: flex; }
     .modal-card {
@@ -747,7 +746,6 @@
     document.getElementById("btn-back-display").href = keepTouchParam ? "/display?touch=1" : "/display";
 
     const $ = (id) => document.getElementById(id);
-    let currentCfg = null;
     let currentPower = { is_on: true };
     let hardwareTouchDetected = false;
     let activeInput = null;
@@ -771,11 +769,13 @@
       clockPos: "top-right",
     };
 
+    let toastTimerId = null;
     function showToast(msg) {
       const el = $("toast");
       el.textContent = msg;
       el.classList.add("show");
-      setTimeout(() => el.classList.remove("show"), 2600);
+      clearTimeout(toastTimerId);
+      toastTimerId = setTimeout(() => el.classList.remove("show"), 2600);
     }
 
     function openPane(name) {
@@ -853,7 +853,6 @@
     }
 
     function applyConfigToUI(cfg) {
-      currentCfg = cfg;
       stateValues.mode = cfg.source.mode;
       stateValues.interval = Number(cfg.source.sync_interval_minutes || 60);
       stateValues.maxPhotos = Number(cfg.source.max_photos ?? 100);
@@ -920,7 +919,14 @@
       }
 
       const urls = Array.isArray(st.urls) ? st.urls : [];
-      $("ov-remote-urls").innerHTML = urls.map((u) => `<div class="url-box">${u}</div>`).join("");
+      const urlWrap = $("ov-remote-urls");
+      urlWrap.textContent = "";
+      urls.forEach((u) => {
+        const box = document.createElement("div");
+        box.className = "url-box";
+        box.textContent = String(u);
+        urlWrap.appendChild(box);
+      });
       $("ov-pw-note").textContent = st.is_default_password
         ? "Default remote password is 'raspixture' (can be changed from the Web UI)."
         : "Remote Web UI is protected by your custom admin password.";
@@ -968,15 +974,23 @@
           backend: $("t-dp-backend").value,
         },
       };
-      const res = await touchApi("/api/config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      applyConfigToUI(data.config);
-      applyStatusToUI(data.status);
-      showToast("Settings saved & applied");
+      try {
+        const res = await touchApi("/api/config", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.config) {
+          showToast(data.error || "Failed to save settings");
+          return;
+        }
+        applyConfigToUI(data.config);
+        applyStatusToUI(data.status);
+        showToast("Settings saved & applied");
+      } catch (err) {
+        showToast("Failed to save settings: " + (err.message || "Network error"));
+      }
     }
 
     async function refreshSystemStats() {

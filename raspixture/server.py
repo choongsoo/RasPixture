@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
+import platform
 import socket
 import time
 from collections import deque
@@ -85,7 +87,7 @@ async def auth_middleware(request: web.Request, handler: Any) -> web.StreamRespo
 
     app_inst: RasPixtureApp = request.app[RASPIXTURE_APP_KEY]
     token = request.cookies.get(SESSION_COOKIE_NAME)
-    secret = app_inst.config_store.get()["auth"]["session_secret"]
+    secret = app_inst.config_store.get_session_secret()
     if token and token not in app_inst.revoked_tokens and verify_session_token(token, secret):
         resp = await handler(request)
         # Slide session expiration forward on active requests, but not background polling
@@ -233,14 +235,21 @@ class RasPixtureApp:
         await asyncio.gather(*self._bg_tasks, return_exceptions=True)
         for ws in list(self.websockets):
             await ws.close()
+        for svc in (self.weather, self.holidays, self.updater):
+            try:
+                svc.session.close()
+            except Exception:
+                pass
 
     async def _sync_loop(self) -> None:
         await asyncio.sleep(0.05)
         while True:
+            self.sync_trigger.clear()
             await self.run_sync_once()
+            if self.sync_trigger.is_set():
+                continue
             cfg = self.config_store.get()
             interval_secs = max(300, int(cfg["source"]["sync_interval_minutes"]) * 60)
-            self.sync_trigger.clear()
             try:
                 await asyncio.wait_for(self.sync_trigger.wait(), timeout=interval_secs)
             except asyncio.TimeoutError:
@@ -281,6 +290,7 @@ class RasPixtureApp:
     async def _weather_loop(self) -> None:
         await asyncio.sleep(0.15)
         while True:
+            self.weather_trigger.clear()
             cfg = self.config_store.get()
             w_cfg = cfg["weather"]
             interval_secs = max(3600, min(14400, int(w_cfg.get("refresh_interval_hours", 1)) * 3600))
@@ -288,7 +298,8 @@ class RasPixtureApp:
                 if self._weather_force_refresh or not self._weather_cache_is_fresh(w_cfg):
                     self._weather_force_refresh = False
                     await self.run_weather_refresh_once()
-            self.weather_trigger.clear()
+            if self.weather_trigger.is_set():
+                continue
             try:
                 await asyncio.wait_for(self.weather_trigger.wait(), timeout=interval_secs)
             except asyncio.TimeoutError:
@@ -382,9 +393,6 @@ class RasPixtureApp:
             return res
 
     async def run_update_install(self, upd_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-        import os
-        import platform
-
         cfg = upd_cfg or self.config_store.get()["updater"]
         if self.update_lock.locked():
             return {"ok": False, "error": "An update operation is already in progress.", "status": self.updater.status_payload(cfg)}
@@ -619,10 +627,10 @@ class RasPixtureApp:
             urls.append(f"http://{ip}:{port}")
         return urls
 
-    def display_state_payload(self) -> dict[str, Any]:
+    def display_state_payload(self, include_playlist: bool = True) -> dict[str, Any]:
         """Sanitized state safe for the unauthenticated kiosk display & WebSocket."""
         cfg = self.config_store.get(mask_secrets=True)
-        return {
+        payload: dict[str, Any] = {
             "setup_completed": cfg["setup_completed"],
             "is_default_password": cfg["auth"]["is_default_password"],
             "urls": self.admin_urls(),
@@ -634,8 +642,10 @@ class RasPixtureApp:
             "power": self.power.status(cfg["display_power"]),
             "sync": self.sync_status,
             "touch": self.monitor.detect_touch_display(),
-            "playlist": self.current_playlist(),
         }
+        if include_playlist:
+            payload["playlist"] = self.current_playlist()
+        return payload
 
     def effective_display_info(self) -> dict[str, Any]:
         if self.live_display_info and self.live_display_info.get("detected"):
@@ -752,7 +762,7 @@ class RasPixtureApp:
                 {"ok": False, "error": "Local touch session is restricted to the display host."},
                 status=403,
             )
-        secret = self.config_store.get()["auth"]["session_secret"]
+        secret = self.config_store.get_session_secret()
         token = create_session_token(secret)
         resp = web.json_response({"ok": True})
         resp.set_cookie(
@@ -879,11 +889,20 @@ class RasPixtureApp:
             self._next_sync_trigger = "config"
             self.sync_trigger.set()
 
-        weather_changed = (
-            prev["weather"].get("enabled") != updated["weather"].get("enabled")
-            or prev["weather"].get("provider") != updated["weather"].get("provider")
-            or prev["weather"].get("location") != updated["weather"].get("location")
+        weather_identity_changed = (
+            prev["weather"].get("provider") != updated["weather"].get("provider")
+            or str(prev["weather"].get("location", "")).strip().lower()
+            != str(updated["weather"].get("location", "")).strip().lower()
             or prev["weather"].get("units") != updated["weather"].get("units")
+        )
+        if weather_identity_changed or not updated["weather"].get("location", "").strip():
+            # Invalidate stale snapshot immediately so /display never shows the old city/units
+            self.weather.snapshot = None
+            self.weather.last_error = None
+
+        weather_changed = (
+            weather_identity_changed
+            or prev["weather"].get("enabled") != updated["weather"].get("enabled")
             or prev["weather"].get("forecast_days") != updated["weather"].get("forecast_days")
             or prev["weather"].get("refresh_interval_hours") != updated["weather"].get("refresh_interval_hours")
             or prev["weather"]["current_fields"].get("air_quality") != updated["weather"]["current_fields"].get("air_quality")
@@ -910,10 +929,16 @@ class RasPixtureApp:
         if updater_changed and updated["updater"].get("auto_check") and self.updater.effective_repo(updated["updater"]):
             self.update_trigger.set()
 
+        playlist_changed = (
+            source_changed
+            or prev["source"].get("sort_order") != updated["source"].get("sort_order")
+            or prev["slideshow"].get("include_videos") != updated["slideshow"].get("include_videos")
+        )
+
         await self.broadcast(
             {
                 "type": "display_update",
-                **self.display_state_payload(),
+                **self.display_state_payload(include_playlist=playlist_changed),
                 "power": power_status,
             }
         )
@@ -1015,9 +1040,13 @@ class RasPixtureApp:
 
         def _probe() -> dict[str, Any]:
             client = NixplayClient()
-            auth = client.login(email, password, session_credential=session_cookie)
-            albums = client.list_albums()
-            return {"ok": True, "auth": auth, "albums": albums}
+            try:
+                auth = client.login(email, password, session_credential=session_cookie)
+                albums = client.list_albums()
+                return {"ok": True, "auth": auth, "albums": albums}
+            finally:
+                if hasattr(client, "close"):
+                    client.close()
 
         try:
             result = await asyncio.to_thread(_probe)
@@ -1031,8 +1060,16 @@ class RasPixtureApp:
         body = await request.json()
         url = str(body.get("url") or self.config_store.get()["source"].get("google_photos_url") or "").strip()
         logger.info("Testing Google Photos shared album link")
+        def _probe_gp() -> dict[str, Any]:
+            client = GooglePhotosClient(request_delay=0)
+            try:
+                return client.list_album_items(url)
+            finally:
+                if hasattr(client, "close"):
+                    client.close()
+
         try:
-            info = await asyncio.to_thread(GooglePhotosClient(request_delay=0).list_album_items, url)
+            info = await asyncio.to_thread(_probe_gp)
             items = info["items"]
             video_count = sum(1 for i in items if i.get("media_type") == "video")
             photo_count = len(items) - video_count
@@ -1053,8 +1090,16 @@ class RasPixtureApp:
         body = await request.json()
         url = str(body.get("url") or self.config_store.get()["source"].get("apple_photos_url") or "").strip()
         logger.info("Testing Apple iCloud Shared Album link")
+        def _probe_ap() -> dict[str, Any]:
+            client = ApplePhotosClient(request_delay=0)
+            try:
+                return client.list_album_items(url)
+            finally:
+                if hasattr(client, "close"):
+                    client.close()
+
         try:
-            info = await asyncio.to_thread(ApplePhotosClient(request_delay=0).list_album_items, url)
+            info = await asyncio.to_thread(_probe_ap)
             items = info["items"]
             video_count = sum(1 for i in items if i.get("media_type") == "video")
             photo_count = len(items) - video_count
@@ -1201,8 +1246,6 @@ class RasPixtureApp:
         return web.json_response({"ok": True})
 
     async def handle_reboot(self, request: web.Request) -> web.Response:
-        import platform
-
         if platform.system() != "Linux":
             ok, msg = trigger_host_reboot()
             if not ok:
