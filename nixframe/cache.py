@@ -29,8 +29,10 @@ class PhotoCache:
     def __init__(self, db_path: Path, cache_dir: Path) -> None:
         self.db_path = db_path
         self.cache_dir = cache_dir
+        self.thumbs_dir = cache_dir / "thumbs"
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.thumbs_dir.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
@@ -93,6 +95,14 @@ class PhotoCache:
             img.thumbnail((target_width, target_height), Image.Resampling.LANCZOS)
             width, height = img.size
             img.save(dest_path, format="JPEG", quality=jpeg_quality, optimize=True)
+
+        # Invalidate any previously cached gallery thumbnail for this photo
+        thumb_path = self.thumbs_dir / f"{Path(cached_name).stem}.jpg"
+        if thumb_path.exists():
+            try:
+                thumb_path.unlink()
+            except OSError:
+                pass
 
         self._upsert_row(meta, synced_at, width, height, cached_name, "image")
 
@@ -181,8 +191,40 @@ class PhotoCache:
                 path = self.cache_dir / r["cached_name"]
                 if path.exists():
                     path.unlink()
+                thumb_path = self.thumbs_dir / f"{Path(r['cached_name']).stem}.jpg"
+                if thumb_path.exists():
+                    thumb_path.unlink()
                 removed += 1
         return removed
+
+    def get_thumbnail_path(self, cached_name: str, max_size: int = 400) -> Path | None:
+        """Return (or lazily generate) a small JPEG thumbnail for a cached image."""
+        clean_name = Path(cached_name).name
+        src_path = self.cache_dir / clean_name
+        if not src_path.is_file() or src_path.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
+            return None
+
+        self.thumbs_dir.mkdir(parents=True, exist_ok=True)
+        thumb_path = self.thumbs_dir / f"{src_path.stem}.jpg"
+        if thumb_path.is_file() and thumb_path.stat().st_mtime >= src_path.stat().st_mtime:
+            return thumb_path
+
+        tmp_path = self.thumbs_dir / f"{src_path.stem}.{random.randint(1000, 999999)}.tmp.jpg"
+        try:
+            with Image.open(src_path) as img:
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
+                img.save(tmp_path, format="JPEG", quality=80, optimize=True)
+            tmp_path.replace(thumb_path)
+            return thumb_path
+        except Exception:
+            if tmp_path.exists():
+                try:
+                    tmp_path.unlink()
+                except OSError:
+                    pass
+            return None
 
     def get_playlist(
         self,
@@ -219,12 +261,14 @@ class PhotoCache:
         items = [
             {
                 "id": r["id"],
+                "filename": r["filename"],
                 "title": r["title"],
                 "taken_at": r["taken_at"],
                 "width": r["width"],
                 "height": r["height"],
                 "media_type": r["media_type"],
                 "url": f"/photos/{r['cached_name']}",
+                "thumb_url": f"/photos/thumb/{r['cached_name']}" if r["media_type"] != "video" else None,
             }
             for r in rows
             if (self.cache_dir / r["cached_name"]).exists()

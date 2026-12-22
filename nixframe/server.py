@@ -21,6 +21,7 @@ from .auth import (
 )
 from .cache import PhotoCache
 from .config import ConfigStore
+from .holidays import COUNTRY_LABELS, RELIGION_LABELS, HolidayService
 from .power import DisplayPowerController
 from .sync import (
     DemoSource,
@@ -28,7 +29,8 @@ from .sync import (
     NixplayClient,
     NixplaySource,
 )
-from .system_info import RingBufferLogHandler, SystemMonitor, trigger_host_reboot
+from .system_info import RingBufferLogHandler, SystemMonitor, build_display_info, trigger_host_reboot
+from .weather import WeatherService
 
 logger = logging.getLogger("nixframe.server")
 NIXFRAME_APP_KEY: web.AppKey["NixFrameApp"] = web.AppKey("nixframe", object)  # type: ignore[arg-type]
@@ -109,12 +111,17 @@ class NixFrameApp:
         self.cache = PhotoCache(self.data_dir / "index.db", self.data_dir / "cache")
         self.power = DisplayPowerController()
         self.monitor = SystemMonitor(self.data_dir)
+        self.weather = WeatherService(self.data_dir / "weather_cache.json")
+        self.holidays = HolidayService(self.data_dir / "holidays_cache.json")
         self.log_handler = self._attach_log_handler()
 
         self.websockets: set[web.WebSocketResponse] = set()
         self.revoked_tokens: set[str] = set()
         self.sync_trigger = asyncio.Event()
         self.sync_lock = asyncio.Lock()
+        self.weather_trigger = asyncio.Event()
+        self.weather_lock = asyncio.Lock()
+        self._weather_force_refresh = False
         self.sync_status: dict[str, Any] = {
             "state": "idle",
             "phase": "idle",
@@ -131,6 +138,7 @@ class NixFrameApp:
             "item": None,
             "updated_at": None,
         }
+        self.live_display_info: dict[str, Any] | None = None
         self._bg_tasks: list[asyncio.Task[Any]] = []
 
     def build_web_app(self) -> web.Application:
@@ -142,6 +150,7 @@ class NixFrameApp:
         app.router.add_get("/touch", self.handle_touch_page)
         app.router.add_get("/api/display/state", self.handle_display_state)
         app.router.add_post("/api/touch/session", self.handle_touch_session)
+        app.router.add_get("/photos/thumb/{filename}", self.handle_photo_thumb)
         app.router.add_get("/photos/{filename}", self.handle_photo)
         app.router.add_get("/ws", self.handle_ws)
         app.router.add_get("/login", self.handle_login_page)
@@ -160,6 +169,10 @@ class NixFrameApp:
         app.router.add_post("/api/auth/password", self.handle_change_password)
         app.router.add_post("/api/auth/keepalive", self.handle_keepalive)
         app.router.add_post("/api/nixplay/test", self.handle_test_nixplay)
+        app.router.add_get("/api/weather", self.handle_get_weather)
+        app.router.add_post("/api/weather/refresh", self.handle_refresh_weather)
+        app.router.add_post("/api/weather/test", self.handle_test_weather)
+        app.router.add_get("/api/holidays", self.handle_get_holidays)
         app.router.add_get("/api/system", self.handle_get_system)
         app.router.add_post("/api/system/reboot", self.handle_reboot)
         app.router.add_post("/api/logs/clear", self.handle_clear_logs)
@@ -183,9 +196,13 @@ class NixFrameApp:
     async def _on_startup(self, app: web.Application) -> None:
         logger.info("NixFrame starting up (source=%s)", self.config_store.get()["source"]["mode"])
         self.power.apply(self.config_store.get()["display_power"], force=True)
+        # Warm host display detection & holiday cache off the event loop so status/WS calls stay instant
+        self._bg_tasks.append(asyncio.create_task(asyncio.to_thread(self.monitor.detect_display_info)))
+        self._bg_tasks.append(asyncio.create_task(self._warm_holidays_bg()))
         # Start sync in background so the HTTP server binds and serves the Web UI immediately
         self._bg_tasks.append(asyncio.create_task(self._sync_loop()))
         self._bg_tasks.append(asyncio.create_task(self._power_loop()))
+        self._bg_tasks.append(asyncio.create_task(self._weather_loop()))
 
     async def _on_cleanup(self, app: web.Application) -> None:
         for task in self._bg_tasks:
@@ -214,6 +231,100 @@ class NixFrameApp:
             status = self.power.apply(dp_cfg)
             if status["is_on"] != prev:
                 await self.broadcast({"type": "power", "power": status})
+
+    def _weather_cache_is_fresh(self, w_cfg: dict[str, Any]) -> bool:
+        snap = self.weather.snapshot
+        if not snap:
+            return False
+        if (
+            snap.get("provider") != w_cfg.get("provider")
+            or str(snap.get("location_query", "")).strip().lower() != str(w_cfg.get("location", "")).strip().lower()
+            or snap.get("units") != w_cfg.get("units")
+        ):
+            return False
+        if len(snap.get("forecast") or []) < int(w_cfg.get("forecast_days", 5)) and w_cfg.get("provider") != "wttr":
+            return False
+        fetched_at = snap.get("fetched_at")
+        if not fetched_at:
+            return False
+        try:
+            dt = datetime.fromisoformat(str(fetched_at))
+            age_secs = (datetime.now(timezone.utc) - dt).total_seconds()
+            interval_secs = max(3600, min(14400, int(w_cfg.get("refresh_interval_hours", 1)) * 3600))
+            return age_secs < interval_secs
+        except ValueError:
+            return False
+
+    async def _weather_loop(self) -> None:
+        await asyncio.sleep(0.15)
+        while True:
+            cfg = self.config_store.get()
+            w_cfg = cfg["weather"]
+            interval_secs = max(3600, min(14400, int(w_cfg.get("refresh_interval_hours", 1)) * 3600))
+            if w_cfg.get("enabled") and w_cfg.get("location", "").strip():
+                if self._weather_force_refresh or not self._weather_cache_is_fresh(w_cfg):
+                    self._weather_force_refresh = False
+                    await self.run_weather_refresh_once()
+            self.weather_trigger.clear()
+            try:
+                await asyncio.wait_for(self.weather_trigger.wait(), timeout=interval_secs)
+            except asyncio.TimeoutError:
+                pass
+
+    async def run_weather_refresh_once(self) -> dict[str, Any]:
+        if self.weather_lock.locked():
+            return self.weather.state_payload()
+
+        async with self.weather_lock:
+            cfg = self.config_store.get()
+            w_cfg = cfg["weather"]
+            if not (w_cfg.get("enabled") and w_cfg.get("location", "").strip()):
+                return self.weather.state_payload()
+            try:
+                snap = await asyncio.to_thread(self.weather.fetch, w_cfg, True)
+                logger.info(
+                    "Weather updated (%s, %s): %s%s",
+                    snap.get("provider"),
+                    snap.get("location_name"),
+                    (snap.get("current") or {}).get("temp"),
+                    snap.get("temp_unit"),
+                )
+            except Exception as exc:
+                logger.warning("Weather refresh failed: %s", exc)
+                self.weather.last_error = str(exc)
+
+            payload = self.weather.state_payload()
+            await self.broadcast({"type": "weather", "weather_data": payload})
+            return payload
+
+    def current_holidays(self, allow_network: bool = False) -> list[dict[str, Any]]:
+        cal = self.config_store.get()["calendar"]
+        if not cal.get("holidays_enabled"):
+            return []
+        countries = cal.get("holiday_countries") or []
+        religions = cal.get("holiday_religions") or []
+        if not countries and not religions:
+            return []
+        now_year = datetime.now().year
+        years = [now_year, now_year + 1] if datetime.now().month == 12 else [now_year]
+        items: list[dict[str, Any]] = []
+        for y in years:
+            items.extend(
+                self.holidays.get_holidays(
+                    y, countries=countries, religions=religions, allow_network=allow_network
+                )
+            )
+        return items
+
+    async def _warm_holidays_bg(self) -> None:
+        cal = self.config_store.get()["calendar"]
+        if not cal.get("holidays_enabled") or not (cal.get("holiday_countries") or []):
+            return
+        try:
+            items = await asyncio.to_thread(self.current_holidays, True)
+            await self.broadcast({"type": "holidays", "holidays": items})
+        except Exception as exc:
+            logger.debug("Holiday warmup skipped: %s", exc)
 
     async def run_sync_once(self) -> dict[str, Any]:
         if self.sync_lock.locked():
@@ -333,11 +444,20 @@ class NixFrameApp:
             "is_default_password": cfg["auth"]["is_default_password"],
             "urls": self.admin_urls(),
             "slideshow": cfg["slideshow"],
+            "calendar": cfg["calendar"],
+            "holidays": self.current_holidays(allow_network=False),
+            "weather_config": cfg["weather"],
+            "weather_data": self.weather.state_payload(),
             "power": self.power.status(cfg["display_power"]),
             "sync": self.sync_status,
             "touch": self.monitor.detect_touch_display(),
             "playlist": self.current_playlist(),
         }
+
+    def effective_display_info(self) -> dict[str, Any]:
+        if self.live_display_info and self.live_display_info.get("detected"):
+            return dict(self.live_display_info)
+        return self.monitor.detect_display_info()
 
     def current_status(self) -> dict[str, Any]:
         cfg = self.config_store.get(mask_secrets=True)
@@ -347,8 +467,10 @@ class NixFrameApp:
             "is_default_password": cfg["auth"]["is_default_password"],
             "sync": self.sync_status,
             "power": self.power.status(cfg["display_power"]),
+            "weather": self.weather.state_payload(),
             "now_playing": self.now_playing,
             "touch": self.monitor.detect_touch_display(),
+            "display_info": self.effective_display_info(),
             "cached_count": self.cache.count(cfg["source"]["mode"]),
             "playlist_count": len(self.current_playlist()),
             "mdns_url": urls[0],
@@ -450,6 +572,16 @@ class NixFrameApp:
     async def handle_display_state(self, request: web.Request) -> web.Response:
         return web.json_response(self.display_state_payload())
 
+    async def handle_photo_thumb(self, request: web.Request) -> web.Response:
+        filename = Path(request.match_info["filename"]).name
+        thumb_path = await asyncio.to_thread(self.cache.get_thumbnail_path, filename)
+        if thumb_path is None or not thumb_path.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(
+            thumb_path,
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
     async def handle_photo(self, request: web.Request) -> web.Response:
         filename = Path(request.match_info["filename"]).name
         path = self.cache.cache_dir / filename
@@ -518,6 +650,30 @@ class NixFrameApp:
             )
             self.sync_trigger.set()
 
+        weather_changed = (
+            prev["weather"].get("enabled") != updated["weather"].get("enabled")
+            or prev["weather"].get("provider") != updated["weather"].get("provider")
+            or prev["weather"].get("location") != updated["weather"].get("location")
+            or prev["weather"].get("units") != updated["weather"].get("units")
+            or prev["weather"].get("forecast_days") != updated["weather"].get("forecast_days")
+            or prev["weather"].get("refresh_interval_hours") != updated["weather"].get("refresh_interval_hours")
+            or prev["weather"]["current_fields"].get("air_quality") != updated["weather"]["current_fields"].get("air_quality")
+            or prev["weather"]["forecast_fields"].get("air_quality") != updated["weather"]["forecast_fields"].get("air_quality")
+        )
+        if weather_changed and updated["weather"]["enabled"] and updated["weather"]["location"].strip():
+            # Force re-fetch if weather parameters changed
+            self.weather.last_error = None
+            self._weather_force_refresh = True
+            self.weather_trigger.set()
+
+        holidays_changed = (
+            prev["calendar"].get("holidays_enabled") != updated["calendar"].get("holidays_enabled")
+            or prev["calendar"].get("holiday_countries") != updated["calendar"].get("holiday_countries")
+            or prev["calendar"].get("holiday_religions") != updated["calendar"].get("holiday_religions")
+        )
+        if holidays_changed and updated["calendar"].get("holidays_enabled"):
+            asyncio.create_task(self._warm_holidays_bg())
+
         await self.broadcast(
             {
                 "type": "display_update",
@@ -532,7 +688,35 @@ class NixFrameApp:
         return web.json_response(self.current_status())
 
     async def handle_get_playlist(self, request: web.Request) -> web.Response:
-        return web.json_response({"items": self.current_playlist()})
+        items = self.current_playlist()
+        cfg = self.config_store.get()
+        src = cfg["source"]
+        ss = cfg["slideshow"]
+        mode = src["mode"]
+        if mode == "nixplay":
+            album_label = src.get("nixplay_album") or "Nixplay"
+        elif mode == "local":
+            album_label = src.get("local_dir") or "data/local_photos"
+        else:
+            album_label = "Demo Art"
+        photo_count = sum(1 for item in items if item.get("media_type") != "video")
+        video_count = sum(1 for item in items if item.get("media_type") == "video")
+        return web.json_response(
+            {
+                "items": items,
+                "meta": {
+                    "source": mode,
+                    "album": album_label,
+                    "sort_order": src["sort_order"],
+                    "max_photos": src["max_photos"],
+                    "include_videos": ss.get("include_videos", True),
+                    "total_selected": len(items),
+                    "cached_count": self.cache.count(mode),
+                    "photo_count": photo_count,
+                    "video_count": video_count,
+                },
+            }
+        )
 
     async def handle_post_sync(self, request: web.Request) -> web.Response:
         self.sync_trigger.set()
@@ -589,6 +773,77 @@ class NixFrameApp:
             logger.warning("Nixplay connection test failed: %s", exc)
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
+    async def handle_get_weather(self, request: web.Request) -> web.Response:
+        return web.json_response(self.weather.state_payload())
+
+    async def handle_refresh_weather(self, request: web.Request) -> web.Response:
+        cfg = self.config_store.get()
+        if not cfg["weather"]["enabled"]:
+            return web.json_response(
+                {"ok": False, "error": "Enable Weather first."}, status=400
+            )
+        if not cfg["weather"]["location"].strip():
+            return web.json_response(
+                {"ok": False, "error": "Set a weather location before refreshing."}, status=400
+            )
+        payload = await self.run_weather_refresh_once()
+        ok = payload.get("last_error") is None and payload.get("snapshot") is not None
+        return web.json_response({"ok": ok, **payload}, status=200 if ok else 400)
+
+    async def handle_get_holidays(self, request: web.Request) -> web.Response:
+        cal = self.config_store.get()["calendar"]
+        try:
+            year = int(request.query.get("year", str(datetime.now().year)))
+        except ValueError:
+            year = datetime.now().year
+        year = max(1970, min(2100, year))
+
+        if "countries" in request.query:
+            raw_c = request.query.get("countries", "")
+            countries = [c.strip().upper() for c in raw_c.split(",") if c.strip()]
+        else:
+            countries = list(cal.get("holiday_countries") or [])
+
+        if "religions" in request.query:
+            raw_r = request.query.get("religions", "")
+            religions = [r.strip().lower() for r in raw_r.split(",") if r.strip()]
+        else:
+            religions = list(cal.get("holiday_religions") or [])
+
+        items = await asyncio.to_thread(
+            self.holidays.get_holidays,
+            year,
+            countries=countries,
+            religions=religions,
+            allow_network=request.query.get("offline") != "1",
+        )
+        return web.json_response(
+            {
+                "year": year,
+                "holidays": items,
+                "available_countries": COUNTRY_LABELS,
+                "available_religions": RELIGION_LABELS,
+            }
+        )
+
+    async def handle_test_weather(self, request: web.Request) -> web.Response:
+        body = await request.json()
+        cur_w = self.config_store.get()["weather"]
+        test_cfg = {
+            "provider": body.get("provider") or cur_w["provider"],
+            "location": str(body.get("location") if body.get("location") is not None else cur_w["location"]).strip(),
+            "units": body.get("units") or cur_w["units"],
+            "forecast_days": int(body.get("forecast_days", cur_w["forecast_days"])),
+            "current_fields": body.get("current_fields") or cur_w["current_fields"],
+            "forecast_fields": body.get("forecast_fields") or cur_w["forecast_fields"],
+        }
+        try:
+            snap = await asyncio.to_thread(self.weather.fetch, test_cfg, False)
+            return web.json_response({"ok": True, "snapshot": snap})
+        except Exception as exc:
+            logger.warning("Weather test failed: %s", exc)
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
     async def handle_get_system(self, request: web.Request) -> web.Response:
         level = request.query.get("level")
         try:
@@ -596,6 +851,7 @@ class NixFrameApp:
         except ValueError:
             limit = 250
         metrics = await asyncio.to_thread(self.monitor.snapshot, self.admin_urls())
+        metrics["display"] = self.effective_display_info()
         logs = self.log_handler.get_entries(level=level, limit=limit)
         return web.json_response({"metrics": metrics, "logs": logs})
 
@@ -628,10 +884,16 @@ class NixFrameApp:
     async def handle_display_command(self, request: web.Request) -> web.Response:
         body = await request.json()
         cmd = str(body.get("command", "")).lower().strip()
-        if cmd not in ("next", "prev"):
-            return web.json_response({"ok": False, "error": "Unsupported command"}, status=400)
-        await self.broadcast({"type": "display_command", "command": cmd})
-        return web.json_response({"ok": True, "command": cmd})
+        if cmd in ("next", "prev"):
+            await self.broadcast({"type": "display_command", "command": cmd})
+            return web.json_response({"ok": True, "command": cmd})
+        if cmd == "jump":
+            item_id = str(body.get("item_id", "")).strip()
+            if not item_id:
+                return web.json_response({"ok": False, "error": "item_id is required"}, status=400)
+            await self.broadcast({"type": "display_command", "command": "jump", "item_id": item_id})
+            return web.json_response({"ok": True, "command": cmd, "item_id": item_id})
+        return web.json_response({"ok": False, "error": "Unsupported command"}, status=400)
 
     def _update_now_playing(self, payload: dict[str, Any]) -> dict[str, Any]:
         state = str(payload.get("state", "waiting"))
@@ -656,6 +918,17 @@ class NixFrameApp:
         }
         return self.now_playing
 
+    def _update_display_info(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            w = int(payload.get("width", 0))
+            h = int(payload.get("height", 0))
+        except (TypeError, ValueError):
+            return None
+        if w < 200 or h < 200 or w > 16384 or h > 16384:
+            return None
+        self.live_display_info = build_display_info(w, h, source="display")
+        return self.live_display_info
+
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
@@ -668,6 +941,7 @@ class NixFrameApp:
                     **self.display_state_payload(),
                     "sync": self.sync_status,
                     "now_playing": self.now_playing,
+                    "display_info": self.effective_display_info(),
                 }
             )
         )
@@ -685,6 +959,10 @@ class NixFrameApp:
                     if isinstance(data, dict) and data.get("type") == "now_playing":
                         np = self._update_now_playing(data)
                         await self.broadcast({"type": "now_playing", "now_playing": np})
+                    elif isinstance(data, dict) and data.get("type") == "display_info":
+                        di = self._update_display_info(data)
+                        if di is not None:
+                            await self.broadcast({"type": "display_info", "display_info": di})
         finally:
             self.websockets.discard(ws)
 

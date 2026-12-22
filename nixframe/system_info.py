@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import math
 import os
 import platform
 import re
@@ -131,6 +133,145 @@ def detect_touch_display(sys_input_dir: Path | None = None) -> dict[str, Any]:
     return {"detected": len(devices) > 0, "devices": devices}
 
 
+STANDARD_DISPLAY_RATIOS = (
+    ("16:9", 16.0 / 9.0),
+    ("16:10", 16.0 / 10.0),
+    ("4:3", 4.0 / 3.0),
+    ("3:2", 3.0 / 2.0),
+    ("5:4", 5.0 / 4.0),
+    ("21:9", 21.0 / 9.0),
+    ("1:1", 1.0),
+)
+
+
+def build_display_info(width: int, height: int, source: str = "host") -> dict[str, Any]:
+    """Build normalized display resolution and aspect-ratio metadata."""
+    w = max(1, int(width))
+    h = max(1, int(height))
+    g = math.gcd(w, h)
+    rw, rh = w // g, h // g
+    long_side, short_side = max(w, h), min(w, h)
+    norm_aspect = long_side / short_side
+
+    best_name: str | None = None
+    best_err = float("inf")
+    for name, target in STANDARD_DISPLAY_RATIOS:
+        err = abs(norm_aspect - target) / target
+        if err < best_err:
+            best_err = err
+            best_name = name
+    matched_ratio = best_name if best_err <= 0.045 else None
+
+    lg = math.gcd(long_side, short_side)
+    compact_ratio = f"{long_side // lg}:{short_side // lg}"
+    if (long_side // lg) > 32:
+        compact_ratio = f"{norm_aspect:.2f}:1"
+
+    return {
+        "detected": True,
+        "width": w,
+        "height": h,
+        "ratio": matched_ratio or compact_ratio,
+        "matched_ratio": matched_ratio,
+        "exact_ratio": f"{rw}:{rh}",
+        "aspect": round(w / h, 4),
+        "orientation": "portrait" if h > w else "landscape",
+        "source": source,
+    }
+
+
+def detect_display_info(sys_drm_dir: Path | None = None) -> dict[str, Any]:
+    """Detect the connected display's resolution and aspect ratio on Linux/Pi or macOS."""
+    fallback = {
+        "detected": False,
+        "width": 0,
+        "height": 0,
+        "ratio": "16:9",
+        "matched_ratio": "16:9",
+        "exact_ratio": "16:9",
+        "aspect": round(16.0 / 9.0, 4),
+        "orientation": "landscape",
+        "source": "default",
+    }
+
+    # 1. Linux / Raspberry Pi DRM sysfs (works headless without WAYLAND_DISPLAY)
+    drm_root = sys_drm_dir if sys_drm_dir is not None else (Path("/sys/class/drm") if platform.system() == "Linux" else None)
+    if drm_root is not None and drm_root.exists():
+        for entry in sorted(drm_root.iterdir()):
+            status_file = entry / "status"
+            modes_file = entry / "modes"
+            if not status_file.is_file() or not modes_file.is_file():
+                continue
+            try:
+                status = status_file.read_text(encoding="utf-8", errors="ignore").strip().lower()
+                if status != "connected":
+                    continue
+                for line in modes_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    m = re.match(r"^\s*(\d+)x(\d+)", line)
+                    if m:
+                        w, h = int(m.group(1)), int(m.group(2))
+                        if w >= 200 and h >= 200:
+                            return build_display_info(w, h, source="drm")
+            except OSError:
+                continue
+
+    if sys_drm_dir is not None:
+        return fallback
+
+    sys_name = platform.system()
+    if sys_name == "Linux":
+        # 2. Wayland wlr-randr fallback
+        if shutil.which("wlr-randr"):
+            try:
+                out = subprocess.check_output(["wlr-randr"], text=True, timeout=2, stderr=subprocess.DEVNULL)
+                m = re.search(r"(\d+)x(\d+)\s+px[^\n]*\(current\)", out)
+                if m:
+                    return build_display_info(int(m.group(1)), int(m.group(2)), source="wlr-randr")
+            except Exception:
+                pass
+        # 3. Linux framebuffer virtual_size fallback
+        fb_path = Path("/sys/class/graphics/fb0/virtual_size")
+        if fb_path.is_file():
+            try:
+                raw = fb_path.read_text(encoding="utf-8", errors="ignore").strip()
+                m = re.match(r"^(\d+),(\d+)$", raw)
+                if m:
+                    w, h = int(m.group(1)), int(m.group(2))
+                    if w >= 200 and h >= 200:
+                        return build_display_info(w, h, source="fb0")
+            except OSError:
+                pass
+    elif sys_name == "Darwin":
+        # macOS display detection via system_profiler
+        try:
+            out = subprocess.check_output(
+                ["system_profiler", "SPDisplaysDataType", "-json"],
+                text=True,
+                timeout=3,
+                stderr=subprocess.DEVNULL,
+            )
+            data = json.loads(out)
+            displays: list[dict[str, Any]] = []
+            for gpu in data.get("SPDisplaysDataType") or []:
+                for ndrv in gpu.get("spdisplays_ndrvs") or []:
+                    if isinstance(ndrv, dict):
+                        displays.append(ndrv)
+            # Prefer main display
+            displays.sort(key=lambda d: 0 if d.get("spdisplays_main") == "spdisplays_yes" else 1)
+            for disp in displays:
+                for key in ("_spdisplays_pixels", "_spdisplays_resolution", "spdisplays_resolution"):
+                    val = str(disp.get(key) or "")
+                    m = re.search(r"(\d+)\s*x\s*(\d+)", val)
+                    if m:
+                        w, h = int(m.group(1)), int(m.group(2))
+                        if w >= 200 and h >= 200:
+                            return build_display_info(w, h, source="macos")
+        except Exception:
+            pass
+
+    return fallback
+
+
 def trigger_host_reboot() -> tuple[bool, str]:
     """Initiate a host OS reboot cleanly on Linux/Raspberry Pi."""
     if platform.system() != "Linux":
@@ -172,10 +313,16 @@ class SystemMonitor:
         self.data_dir = data_dir
         self.started_at = time.time()
         self._prev_cpu: tuple[int, int] | None = None
+        self._cached_display: dict[str, Any] | None = None
         self._lock = threading.Lock()
 
     def detect_touch_display(self) -> dict[str, Any]:
         return detect_touch_display()
+
+    def detect_display_info(self, refresh: bool = False) -> dict[str, Any]:
+        if self._cached_display is None or refresh:
+            self._cached_display = detect_display_info()
+        return dict(self._cached_display)
 
     def snapshot(self, lan_urls: list[str] | None = None) -> dict[str, Any]:
         sys_name = platform.system()
@@ -231,6 +378,7 @@ class SystemMonitor:
                 "urls": lan_urls or [],
             },
             "touch": self.detect_touch_display(),
+            "display": self.detect_display_info(),
         }
 
     def _load_avg(self) -> tuple[float, float, float]:
@@ -348,7 +496,7 @@ class SystemMonitor:
         if not path.exists():
             return 0
         total = 0
-        for p in path.iterdir():
+        for p in path.rglob("*"):
             if p.is_file():
                 total += p.stat().st_size
         return total

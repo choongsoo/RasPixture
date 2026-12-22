@@ -8,13 +8,14 @@ A lightweight, self-contained digital photo (and video) frame client designed fo
 
 - **Auto-Boot Kiosk Mode:** Launches fullscreen at boot into your configured slideshow—or, on first boot, shows a **First-Time Setup** screen with the remote Web UI URLs (`http://<hostname>.local:8420` based on your Pi's configured hostname, e.g., `http://nixframe.local:8420`, plus its LAN IP).
 - **Optional Touch Display UI:** If Raspberry Pi detects a connected touch screen (via Linux input capabilities), NixFrame automatically offers **Configure on This Screen** during setup and enables an on-screen tap overlay during playback to pause/skip, open full touch-friendly Settings (`/touch` with a built-in on-screen keyboard), or reboot the Pi—while keeping the remote Web UI available.
-- **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Settings**, **System**), accessible from any phone or computer on your network, with Raspberry Pi reboot support. Default password is **`nixframe`**.
+- **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Gallery**, **Settings**, **System**), accessible from any phone or computer on your network, with slideshow gallery browsing, jump-to-slide control, and Raspberry Pi reboot support. Default password is **`nixframe`**.
 - **Photo & Video Sources:**
   - **Nixplay Cloud Account:** Connects to Nixplay (`/v3/playlists` + `/v3/playlists/{id}/slides`), rate-limits downloads cleanly, fails fast on errors, and caches media locally for offline playback.
   - **Local Folder:** Reads photos & videos (`.jpg`, `.png`, `.webp`, `.mp4`, `.m4v`, `.webm`, `.mov`) from a local directory (e.g., synced via `rclone` or Syncthing).
   - **Demo Mode:** Generates sample images in multiple aspect ratios for quick testing.
 - **Slideshow, Fit Modes & Video Volume:** 9 GPU-accelerated transitions (`crossfade`, `ken-burns`, `slide-left/right/up`, `zoom-in/out`, `blur`, `flip`, `random`), 3 aspect-ratio fit modes (`blur-fill`, `contain`, `cover`), and video playback with configurable volume (`0–100%`).
 - **Clock & Date Overlay:** Independent time/date toggles with 4 visual styles (`Minimal`, `Frosted Pill`, `Editorial`, `Bold`) and 5 placements.
+- **Monthly Calendar & Weather Panel:** Optional monthly calendar taking a configurable percentage (`15–50%`) of the screen (left/right in landscape, top/bottom in portrait) with custom font, size, weight, style, week start (Sunday/Monday), and colors. When enabled, Weather can share the panel with free, open-source sources (`Open-Meteo`, `MET Norway`, `NOAA / NWS`, or `wttr.in` — no API keys required), 1–4 hour refresh intervals, selectable current & up to 7-day forecast metrics (icons, conditions, temperatures, high/low, wind, humidity, and US AQI).
 - **Time-Based Screen Power & Telemetry:** Schedule HDMI sleep/wake (`wlr-randr`, `ddcutil`, `cec-client`, or software blanking) and monitor real-time CPU, RAM, storage, thermals, and program logs.
 
 ---

@@ -102,6 +102,41 @@
       font-weight: 600;
     }
     .btn-primary:hover { background: var(--accent-hover); }
+    .btn-unsaved {
+      background: #f59e0b;
+      border-color: #f59e0b;
+      color: #0b0e14;
+      font-weight: 700;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.28);
+    }
+    .btn-unsaved:hover { background: #d97706; border-color: #d97706; }
+
+    /* Sticky Unsaved Draft Banner */
+    #unsaved-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.48);
+      color: #fde68a;
+      padding: 11px 14px;
+      border-radius: 12px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+    }
+    #unsaved-banner.visible { display: flex; }
+    .unsaved-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+    .unsaved-actions .btn {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
     .btn-back {
       background: transparent;
       border: none;
@@ -176,6 +211,7 @@
     .ic-pink { background: #ec4899; }
     .ic-amber { background: #f59e0b; }
     .ic-green { background: #22c55e; }
+    .ic-indigo { background: #6366f1; }
     .ic-slate { background: #64748b; }
 
     .row-body {
@@ -220,6 +256,7 @@
     input[type="number"],
     input[type="time"],
     input[type="url"],
+    input[type="search"],
     select {
       background: #0e121a;
       color: var(--text);
@@ -335,7 +372,20 @@
       border-radius: var(--radius);
       padding: 12px 14px;
     }
-    .stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .stat-clickable {
+      cursor: pointer;
+      text-align: left;
+      font-family: inherit;
+      color: inherit;
+      width: 100%;
+      transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+    }
+    .stat-clickable:hover {
+      background: var(--surface-2);
+      border-color: #36455e;
+    }
+    .stat-clickable:active { transform: scale(0.985); }
+    .stat-label { color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between; }
     .stat-val { font-size: 1rem; font-weight: 600; margin-top: 4px; }
 
     /* Now Showing Live Preview Card */
@@ -547,7 +597,7 @@
       max-width: 680px;
       margin: 0 auto;
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
     }
     .nav-item {
       background: transparent;
@@ -564,6 +614,422 @@
       font-family: inherit;
     }
     .nav-item.active { color: var(--accent); }
+
+    /* Slideshow Gallery Grid & Lightbox */
+    .gallery-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .gallery-toolbar {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .gallery-filter-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+      gap: 8px;
+    }
+    @media (min-width: 520px) {
+      .gallery-grid {
+        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+        gap: 10px;
+      }
+    }
+    .gallery-tile {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #0c1018;
+      border: 1px solid var(--border);
+      padding: 0;
+      cursor: pointer;
+      display: block;
+      width: 100%;
+      text-align: left;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .gallery-tile:hover {
+      border-color: #4a5e80;
+      transform: translateY(-1px);
+    }
+    .gallery-tile:active {
+      transform: scale(0.97);
+    }
+    .gallery-tile.is-live {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.35);
+    }
+    .gallery-tile img,
+    .gallery-tile video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      background: #0c1018;
+    }
+    .gallery-badge-tl {
+      position: absolute;
+      top: 6px;
+      left: 6px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: rgba(11, 14, 20, 0.72);
+      color: #d6e0f0;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+    .gallery-tile.is-live .gallery-badge-tl {
+      background: rgba(48, 209, 88, 0.92);
+      color: #06140b;
+    }
+    .gallery-badge-tr {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.68rem;
+      font-weight: 700;
+      background: rgba(11, 14, 20, 0.78);
+      color: #fff;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      pointer-events: none;
+    }
+    .gallery-scrim {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 18px 7px 6px;
+      background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(7, 10, 15, 0.86) 100%);
+      color: #eef3fa;
+      font-size: 0.74rem;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .gallery-empty {
+      text-align: center;
+      padding: 32px 20px;
+    }
+    .gallery-empty-title {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .gallery-empty-sub {
+      color: var(--muted);
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+    }
+
+    #gallery-lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(6, 9, 14, 0.95);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      display: none;
+      flex-direction: column;
+    }
+    #gallery-lightbox.visible {
+      display: flex;
+    }
+    .lb-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+    .lb-meta {
+      min-width: 0;
+      flex: 1;
+    }
+    .lb-title {
+      font-size: 0.98rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lb-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .lb-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .lb-stage img,
+    .lb-stage video {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 10px;
+      display: none;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+    }
+    .lb-foot {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 12px 16px calc(14px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--divider);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    /* Interactive Live Preview Studio Modal */
+    #preview-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: #070a10;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #preview-modal.visible { display: flex; }
+    .pv-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: #101520;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+    .pv-head-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .pv-head-title {
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .pv-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pv-head-actions .btn {
+      padding: 7px 11px;
+      font-size: 0.82rem;
+    }
+    .pv-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 14px;
+      background: #0d121b;
+      border-bottom: 1px solid var(--divider);
+      flex-shrink: 0;
+    }
+    .pv-toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pv-toolbar-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+      margin-right: 2px;
+    }
+    .pv-chip {
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #141a26;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .pv-chip:hover { color: var(--text); border-color: #3f506e; }
+    .pv-chip.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .pv-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    @media (min-width: 900px) {
+      .pv-body { flex-direction: row; }
+    }
+    .pv-stage-wrap {
+      flex: 1;
+      min-width: 0;
+      min-height: 220px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at 50% 45%, #151d2d 0%, #070a10 80%);
+      overflow: hidden;
+      position: relative;
+    }
+    .pv-bezel {
+      background: #05070b;
+      border: 3px solid #2a3447;
+      border-radius: 12px;
+      padding: 6px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .pv-viewport {
+      position: relative;
+      overflow: hidden;
+      border-radius: 6px;
+      background: #000;
+    }
+    #preview-iframe {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border: none;
+      transform-origin: top left;
+      background: #000;
+    }
+    .pv-dim-caption {
+      margin-top: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: center;
+    }
+    .pv-tweak-panel {
+      width: 100%;
+      max-height: 44vh;
+      background: #101520;
+      border-top: 1px solid var(--divider);
+      overflow-y: auto;
+      padding: 12px 14px 18px;
+      flex-shrink: 0;
+    }
+    @media (min-width: 900px) {
+      .pv-tweak-panel {
+        width: 340px;
+        max-height: none;
+        border-top: none;
+        border-left: 1px solid var(--divider);
+      }
+    }
+    .pv-tweak-note {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.78rem;
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+    .pv-tweak-sec {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 12px 0 6px;
+    }
+    .pv-tweak-sec:first-of-type { margin-top: 2px; }
+    .pv-tweak-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .pv-tweak-field {
+      margin-bottom: 8px;
+    }
+    .pv-tweak-field label {
+      display: block;
+      font-size: 0.75rem;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .pv-tweak-field select,
+    .pv-tweak-field input[type="text"] {
+      padding: 7px 9px;
+      font-size: 0.84rem;
+    }
+    .pv-tweak-field input[type="color"] {
+      height: 32px;
+    }
+    .pv-tweak-checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .pv-chk-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #161d2b;
+      font-size: 0.76rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .pv-chk-pill input {
+      margin: 0;
+      accent-color: var(--accent);
+    }
 
     #toast {
       position: fixed;
@@ -647,7 +1113,7 @@
         <div class="topbar-title" id="topbar-title">NixFrame</div>
       </div>
       <div class="topbar-actions">
-        <a class="btn" href="/display?preview=1" target="_blank">Preview</a>
+        <button class="btn" id="btn-topbar-preview" type="button" onclick="openPreviewStudio()">Preview</button>
         <button class="btn" id="btn-topbar-logout" type="button">Log Out</button>
         <button class="btn btn-primary" id="btn-save" type="button">Save</button>
       </div>
@@ -655,6 +1121,16 @@
   </header>
 
   <main class="wrap">
+    <div id="unsaved-banner" role="status" aria-live="polite">
+      <div style="flex:1;min-width:200px;">
+        <strong>Unsaved changes</strong> — Your edits are temporary and are <strong>not permanent until you click Save</strong>.
+      </div>
+      <div class="unsaved-actions">
+        <button class="btn" type="button" onclick="openPreviewStudio()">&#9654; Preview Draft</button>
+        <button class="btn" type="button" onclick="discardUnsavedChanges()">Discard</button>
+        <button class="btn btn-primary" type="button" onclick="saveSettings({ setup_completed: true })">Save</button>
+      </div>
+    </div>
     <div class="banner-warn" id="default-pw-banner">
       Default password (<code>nixframe</code>) is active. Tap <strong>Settings &#8250; Security &amp; Access</strong> to change it.
     </div>
@@ -682,18 +1158,18 @@
             <span>&#9211;</span>
             <span id="btn-power-text">Screen</span>
           </button>
-          <a class="btn" href="/display?preview=1" target="_blank">
+          <button class="btn" id="btn-home-preview" type="button" onclick="openPreviewStudio()">
             <span>&#9654;</span>
             <span>Preview</span>
-          </a>
+          </button>
         </div>
       </div>
 
       <div class="stat-grid">
-        <div class="stat">
-          <div class="stat-label">Playlist / Cached</div>
+        <button class="stat stat-clickable" type="button" onclick="switchTab('gallery')">
+          <div class="stat-label"><span>Playlist / Cached</span><span style="font-size:0.9rem;opacity:0.75;">&#8250;</span></div>
           <div class="stat-val" id="stat-photos">--</div>
-        </div>
+        </button>
         <div class="stat">
           <div class="stat-label">Display Power</div>
           <div class="stat-val" id="stat-power">--</div>
@@ -733,6 +1209,14 @@
 
       <div class="section-label">Quick Shortcuts</div>
       <div class="group-card">
+        <button class="menu-row" type="button" onclick="switchTab('gallery')">
+          <div class="row-icon ic-teal">&#128444;</div>
+          <div class="row-body">
+            <div class="row-title">Slideshow Gallery</div>
+            <div class="row-sub" id="quick-sub-gallery">Browse selected photos &amp; videos</div>
+          </div>
+          <span class="chevron">&#8250;</span>
+        </button>
         <button class="menu-row" type="button" onclick="jumpToSetting('source')">
           <div class="row-icon ic-blue">&#128247;</div>
           <div class="row-body">
@@ -749,6 +1233,14 @@
           </div>
           <span class="chevron">&#8250;</span>
         </button>
+        <button class="menu-row" type="button" onclick="jumpToSetting('calendar')">
+          <div class="row-icon ic-indigo">&#128197;</div>
+          <div class="row-body">
+            <div class="row-title">Calendar &amp; Weather</div>
+            <div class="row-sub" id="quick-sub-calendar">--</div>
+          </div>
+          <span class="chevron">&#8250;</span>
+        </button>
         <button class="menu-row" type="button" onclick="jumpToSetting('power')">
           <div class="row-icon ic-amber">&#9728;</div>
           <div class="row-body">
@@ -760,7 +1252,50 @@
       </div>
     </section>
 
-    <!-- TAB 2: MOBILE-STYLE SETTINGS -->
+    <!-- TAB 2: SLIDESHOW GALLERY -->
+    <section id="tab-gallery" class="hidden">
+      <div class="group-card group-pad">
+        <div class="gallery-header">
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:1rem;font-weight:700;">Selected for Slideshow</span>
+              <span id="gallery-count-pill"><span class="pill pill-ok">0 items</span></span>
+            </div>
+            <div class="row-sub" id="gallery-meta-sub" style="white-space:normal;margin-top:4px;">Loading playlist...</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-shrink:0;">
+            <button class="btn" id="btn-gallery-refresh" type="button">&#8635; Refresh</button>
+            <button class="btn" type="button" onclick="jumpToSetting('sync')">Filter</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="note hidden" id="gallery-shuffle-note" style="margin-top:0;margin-bottom:12px;">
+        Playback order is set to <strong>Shuffle</strong> — the selected items below play in randomized order on the frame.
+      </div>
+
+      <div class="gallery-toolbar hidden" id="gallery-toolbar">
+        <input type="search" id="gallery-search" placeholder="Search by title, filename, or date..." autocomplete="off" />
+        <div class="gallery-filter-row hidden" id="gallery-filter-chips">
+          <button class="day-chip active" type="button" data-filter="all" id="gfilter-all">All</button>
+          <button class="day-chip" type="button" data-filter="image" id="gfilter-image">Photos</button>
+          <button class="day-chip" type="button" data-filter="video" id="gfilter-video">Videos</button>
+        </div>
+      </div>
+
+      <div class="gallery-grid" id="gallery-grid"></div>
+
+      <div class="group-card gallery-empty hidden" id="gallery-empty">
+        <div class="gallery-empty-title" id="gallery-empty-title">No photos selected</div>
+        <div class="gallery-empty-sub" id="gallery-empty-sub">Configure a photo source or run a sync to populate your slideshow.</div>
+        <div style="display:flex;justify-content:center;gap:8px;flex-wrap:wrap;" id="gallery-empty-actions">
+          <button class="btn btn-primary" type="button" id="btn-gallery-empty-sync" onclick="triggerGallerySync()">Sync Now</button>
+          <button class="btn" type="button" onclick="jumpToSetting('source')">Photo Source</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MOBILE-STYLE SETTINGS -->
     <section id="tab-settings" class="hidden">
       <!-- Grouped Settings Overview Menu -->
       <div id="settings-menu">
@@ -807,6 +1342,14 @@
             <div class="row-body">
               <div class="row-title">Clock &amp; Date Overlay</div>
               <div class="row-sub" id="sub-clock">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('calendar', 'Calendar & Weather')">
+            <div class="row-icon ic-indigo">&#128197;</div>
+            <div class="row-body">
+              <div class="row-title">Calendar &amp; Weather</div>
+              <div class="row-sub" id="sub-calendar">--</div>
             </div>
             <span class="chevron">&#8250;</span>
           </button>
@@ -972,6 +1515,13 @@
 
           <div class="section-label">Orientation, Aspect Ratio &amp; Captions</div>
           <div class="group-card">
+            <div class="field-row" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div>
+                <div class="field-label" style="margin-bottom:2px;">Detected Display Aspect Ratio</div>
+                <div style="font-size:0.95rem;font-weight:600;" id="ss-detected-display">Detecting display...</div>
+              </div>
+              <button class="btn" type="button" onclick="openPreviewStudio()">Preview</button>
+            </div>
             <div class="field-row">
               <label class="field-label" for="ss-orientation">Monitor Orientation</label>
               <select id="ss-orientation">
@@ -1087,6 +1637,332 @@
           </div>
         </div>
 
+        <!-- DETAIL: CALENDAR & WEATHER -->
+        <div id="detail-calendar" class="setting-detail hidden">
+          <div class="section-label">Side / Top-Bottom Panel Modules</div>
+          <div class="group-card">
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Enable Monthly Calendar</div>
+                <div class="switch-hint">Shows the current month alongside your slideshow</div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="cal-enabled" />
+                <span class="slider"></span>
+              </span>
+            </label>
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Enable Weather</div>
+                <div class="switch-hint">Can be used on its own or shared alongside the calendar</div>
+              </div>
+              <span class="switch">
+                <input type="checkbox" id="w-enabled" />
+                <span class="slider"></span>
+              </span>
+            </label>
+            <div id="panel-dt-toggles" class="hidden">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-text">Show Time in Panel</div>
+                  <div class="switch-hint">Displays the clock inside the calendar/weather panel</div>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-panel-time" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <label class="switch-row">
+                <div>
+                  <div class="switch-text">Show Date in Panel</div>
+                  <div class="switch-hint">Displays today's date inside the calendar/weather panel</div>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-panel-date" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div id="panel-shared-wrap" class="hidden">
+            <div class="section-label">Shared Panel Layout</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="cal-size">Screen Real Estate: <strong id="cal-size-label">30%</strong></label>
+                <input type="range" id="cal-size" min="15" max="50" step="1" />
+                <div class="switch-hint" style="margin-top:4px;">Shared by active panel elements (width in landscape, height in portrait).</div>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-land-pos">Position in Landscape (0&deg; / 180&deg;)</label>
+                <select id="cal-land-pos">
+                  <option value="left">Left Side</option>
+                  <option value="right">Right Side</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-port-pos">Position in Portrait (90&deg; / 270&deg;)</label>
+                <select id="cal-port-pos">
+                  <option value="top">Top</option>
+                  <option value="bottom">Bottom</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="section-label">Panel Typography &amp; Colors</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="cal-font">Font Family</label>
+                <select id="cal-font">
+                  <option value="sans">Modern Sans-Serif</option>
+                  <option value="serif">Classic Serif (Georgia)</option>
+                  <option value="editorial">Editorial (Palatino)</option>
+                  <option value="rounded">Rounded Soft</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-font-size">Font Size: <strong id="cal-font-size-label">100%</strong></label>
+                <input type="range" id="cal-font-size" min="70" max="150" step="5" />
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-font-weight">Font Weight</label>
+                <select id="cal-font-weight">
+                  <option value="light">Light</option>
+                  <option value="normal">Normal</option>
+                  <option value="semibold">Semi-Bold</option>
+                  <option value="bold">Bold</option>
+                </select>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-font-style">Font Style</label>
+                <select id="cal-font-style">
+                  <option value="normal">Normal</option>
+                  <option value="italic">Italic</option>
+                </select>
+              </div>
+              <div class="field-row" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+                <div>
+                  <label class="field-label" for="cal-text-color">Font Color</label>
+                  <input type="color" id="cal-text-color" />
+                </div>
+                <div>
+                  <label class="field-label" for="cal-accent-color">Today Accent</label>
+                  <input type="color" id="cal-accent-color" />
+                </div>
+                <div>
+                  <label class="field-label" for="cal-bg-color">Background</label>
+                  <input type="color" id="cal-bg-color" />
+                </div>
+              </div>
+              <div class="field-row">
+                <label class="field-label" for="cal-bg-opacity">Background Opacity: <strong id="cal-bg-opacity-label">95%</strong></label>
+                <input type="range" id="cal-bg-opacity" min="30" max="100" step="5" />
+              </div>
+            </div>
+          </div>
+
+          <div id="cal-only-wrap" class="hidden">
+            <div class="section-label">Calendar Options</div>
+            <div class="group-card">
+              <div class="field-row">
+                <label class="field-label" for="cal-week-start">Start Week On</label>
+                <select id="cal-week-start">
+                  <option value="sunday">Sunday</option>
+                  <option value="monday">Monday</option>
+                </select>
+              </div>
+              <label class="switch-row">
+                <div class="switch-text">Show Adjacent Month Days</div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-adj-days" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <label class="switch-row">
+                <div class="switch-text">Highlight Weekends</div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-weekends" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <label class="switch-row">
+                <div class="switch-text">Show Week Numbers</div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-week-nums" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="section-label">Calendar Holidays</div>
+            <div class="group-card">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-text">Highlight Holidays</div>
+                  <div class="switch-hint">Highlight public and religious holidays on the monthly calendar</div>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="cal-holidays-enabled" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <div id="cal-holidays-opts" class="hidden">
+                <div class="field-row">
+                  <label class="field-label" for="cal-holiday-color">Holiday Highlight Color</label>
+                  <input type="color" id="cal-holiday-color" />
+                </div>
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-text">Show Holiday Names Below Calendar</div>
+                    <div class="switch-hint">Lists this month's highlighted holidays beneath the grid</div>
+                  </div>
+                  <span class="switch">
+                    <input type="checkbox" id="cal-show-holiday-names" />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+                <div class="field-row">
+                  <div class="field-label">Countries (select one or more)</div>
+                  <div class="days-row" id="cal-holiday-countries"></div>
+                </div>
+                <div class="field-row">
+                  <div class="field-label">Religious &amp; Cultural Holidays (optional, select one or more)</div>
+                  <div class="days-row" id="cal-holiday-religions"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="weather-options-wrap" class="hidden">
+              <div class="section-label">Location &amp; Weather Source</div>
+              <div class="group-card">
+                <div class="field-row">
+                  <label class="field-label" for="w-location">Location (City, State/Country, ZIP, or lat,lon)</label>
+                  <input type="text" id="w-location" placeholder="e.g. Seattle, WA or London, UK or 94103" />
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="w-provider">Weather Data Source (Free &amp; Open Source — No API Key)</label>
+                  <select id="w-provider">
+                    <option value="open-meteo">Open-Meteo (Global, 7-day + Air Quality) — Recommended</option>
+                    <option value="met-no">MET Norway / Yr (Global Open Data, 7-day)</option>
+                    <option value="nws">NOAA / National Weather Service (US Only, 7-day)</option>
+                    <option value="wttr">wttr.in (Global Open Source, up to 3-day)</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="w-units">Units</label>
+                  <select id="w-units">
+                    <option value="imperial">Imperial (&deg;F, mph)</option>
+                    <option value="metric">Metric (&deg;C, km/h)</option>
+                  </select>
+                </div>
+                <div class="field-row">
+                  <label class="field-label" for="w-interval">Update Frequency</label>
+                  <select id="w-interval">
+                    <option value="1">Every 1 hour</option>
+                    <option value="2">Every 2 hours</option>
+                    <option value="3">Every 3 hours</option>
+                    <option value="4">Every 4 hours</option>
+                  </select>
+                </div>
+                <div class="field-row" style="display:flex;gap:8px;flex-wrap:wrap;">
+                  <button class="btn" id="btn-test-weather" type="button" style="flex:1;">Test Location &amp; Preview</button>
+                  <button class="btn" id="btn-refresh-weather" type="button">Refresh Now</button>
+                </div>
+              </div>
+              <div id="w-test-result" class="note hidden" style="margin-bottom:12px;"></div>
+
+              <div class="section-label">Current Weather Details</div>
+              <div class="group-card">
+                <label class="switch-row">
+                  <div class="switch-text">Weather Icon (Sunny, Cloudy, Rain, etc.)</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-icon" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div class="switch-text">Condition Description</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-cond" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div class="switch-text">Current Temperature</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-temp" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div class="switch-text">Today's High / Low Temperatures</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-hl" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div class="switch-text">Wind Speed</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-wind" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div class="switch-text">Humidity</div>
+                  <span class="switch"><input type="checkbox" id="w-cur-humid" /><span class="slider"></span></span>
+                </label>
+                <label class="switch-row">
+                  <div>
+                    <div class="switch-text">Air Quality (US AQI)</div>
+                    <div class="switch-hint">Powered by Open-Meteo Air Quality API</div>
+                  </div>
+                  <span class="switch"><input type="checkbox" id="w-cur-aqi" /><span class="slider"></span></span>
+                </label>
+              </div>
+
+              <div class="section-label">Multi-Day Forecast</div>
+              <div class="group-card">
+                <label class="switch-row">
+                  <div class="switch-text">Include Forecast</div>
+                  <span class="switch"><input type="checkbox" id="w-show-fc" /><span class="slider"></span></span>
+                </label>
+                <div id="weather-forecast-opts">
+                  <div class="field-row">
+                    <label class="field-label" for="w-fc-days">Forecast Length</label>
+                    <select id="w-fc-days">
+                      <option value="1">Next 1 day</option>
+                      <option value="2">Next 2 days</option>
+                      <option value="3">Next 3 days</option>
+                      <option value="4">Next 4 days</option>
+                      <option value="5">Next 5 days</option>
+                      <option value="6">Next 6 days</option>
+                      <option value="7">Next 7 days (Full Week)</option>
+                    </select>
+                  </div>
+                  <label class="switch-row">
+                    <div class="switch-text">Forecast Weather Icons</div>
+                    <span class="switch"><input type="checkbox" id="w-fc-icon" /><span class="slider"></span></span>
+                  </label>
+                  <label class="switch-row">
+                    <div class="switch-text">Forecast Condition Text</div>
+                    <span class="switch"><input type="checkbox" id="w-fc-cond" /><span class="slider"></span></span>
+                  </label>
+                  <label class="switch-row">
+                    <div class="switch-text">Forecast High / Low Temperatures</div>
+                    <span class="switch"><input type="checkbox" id="w-fc-hl" /><span class="slider"></span></span>
+                  </label>
+                  <label class="switch-row">
+                    <div class="switch-text">Forecast Wind Speed</div>
+                    <span class="switch"><input type="checkbox" id="w-fc-wind" /><span class="slider"></span></span>
+                  </label>
+                  <label class="switch-row">
+                    <div class="switch-text">Forecast Humidity</div>
+                    <span class="switch"><input type="checkbox" id="w-fc-humid" /><span class="slider"></span></span>
+                  </label>
+                  <label class="switch-row">
+                    <div>
+                      <div class="switch-text">Forecast Air Quality (US AQI)</div>
+                      <div class="switch-hint">Available up to 5 days ahead via Open-Meteo Air Quality</div>
+                    </div>
+                    <span class="switch"><input type="checkbox" id="w-fc-aqi" /><span class="slider"></span></span>
+                  </label>
+                </div>
+              </div>
+          </div>
+
+          <div class="note" id="cal-disabled-note">
+            Enable <strong>Monthly Calendar</strong>, <strong>Weather</strong>, or both above to configure the shared panel layout, panel date/time, and styles.
+          </div>
+        </div>
+
         <!-- DETAIL: POWER & SCHEDULE -->
         <div id="detail-power" class="setting-detail hidden">
           <div class="section-label">Daily Schedule</div>
@@ -1186,6 +2062,7 @@
         <div>
           <div style="font-size:0.95rem;font-weight:600;">Device Telemetry</div>
           <div class="row-sub" id="sys-hw-summary" style="white-space:normal;">Detecting hardware...</div>
+          <div class="row-sub" id="sys-display-summary" style="white-space:normal;margin-top:3px;">Display Output: Detecting...</div>
           <div class="row-sub" id="sys-touch-summary" style="white-space:normal;margin-top:3px;">Touch Display: Checking...</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1265,6 +2142,10 @@
         <span style="font-size:1.2rem;">&#127968;</span>
         <span>Frame</span>
       </button>
+      <button class="nav-item" id="nav-gallery" type="button" onclick="switchTab('gallery')">
+        <span style="font-size:1.2rem;">&#128444;</span>
+        <span>Gallery</span>
+      </button>
       <button class="nav-item" id="nav-settings" type="button" onclick="switchTab('settings')">
         <span style="font-size:1.2rem;">&#9881;</span>
         <span>Settings</span>
@@ -1275,6 +2156,260 @@
       </button>
     </div>
   </nav>
+
+  <div id="preview-modal" role="dialog" aria-modal="true" aria-label="Interactive Display Preview">
+    <div class="pv-head">
+      <div class="pv-head-left">
+        <span class="pv-head-title">Live Display Preview</span>
+        <span id="pv-status-badge"><span class="pill pill-ok">SAVED</span></span>
+      </div>
+      <div class="pv-head-actions">
+        <button class="btn" id="btn-pv-tweaks" type="button">&#9881; Quick Tweak</button>
+        <button class="btn hidden" id="btn-pv-discard" type="button">Discard</button>
+        <button class="btn btn-primary" id="btn-pv-save" type="button">Save</button>
+        <button class="btn" id="btn-pv-close" type="button">&#10005; Close</button>
+      </div>
+    </div>
+
+    <div class="pv-toolbar">
+      <div class="pv-toolbar-group" id="pv-ratio-chips">
+        <span class="pv-toolbar-label">Aspect Ratio</span>
+        <button class="pv-chip hidden" type="button" data-ratio="detected" id="pv-ratio-detected">Detected</button>
+        <button class="pv-chip active" type="button" data-ratio="16:9">16:9</button>
+        <button class="pv-chip" type="button" data-ratio="16:10">16:10</button>
+        <button class="pv-chip" type="button" data-ratio="4:3">4:3</button>
+        <button class="pv-chip" type="button" data-ratio="3:2">3:2</button>
+        <button class="pv-chip" type="button" data-ratio="5:4">5:4</button>
+        <button class="pv-chip" type="button" data-ratio="21:9">21:9</button>
+        <button class="pv-chip" type="button" data-ratio="1:1">1:1</button>
+      </div>
+      <div class="pv-toolbar-group">
+        <span class="pv-toolbar-label">Orientation</span>
+        <button class="pv-chip active" type="button" id="btn-pv-land" onclick="setPreviewOrientation('landscape')">&#9645; Landscape</button>
+        <button class="pv-chip" type="button" id="btn-pv-port" onclick="setPreviewOrientation('portrait')">&#9647; Portrait</button>
+      </div>
+      <div class="pv-toolbar-group">
+        <button class="pv-chip" type="button" id="btn-pv-prev">&#9664; Prev</button>
+        <button class="pv-chip" type="button" id="btn-pv-next">Next &#9654;</button>
+      </div>
+    </div>
+
+    <div class="pv-body">
+      <div class="pv-stage-wrap" id="pv-stage-wrap">
+        <div class="pv-bezel">
+          <div class="pv-viewport" id="preview-viewport">
+            <iframe id="preview-iframe" title="Display Preview"></iframe>
+          </div>
+        </div>
+        <div class="pv-dim-caption" id="pv-dim-caption">16:9 • Landscape • Previewing without saving</div>
+      </div>
+
+      <aside class="pv-tweak-panel" id="pv-tweak-panel">
+        <div class="pv-tweak-note" id="pv-tweak-note">
+          <strong>Sandbox Preview:</strong> Play freely with settings below — changes are <strong>not permanent until you click Save</strong>.
+        </div>
+
+        <div class="pv-tweak-sec">Slideshow &amp; Clock</div>
+        <div class="pv-tweak-grid">
+          <div class="pv-tweak-field">
+            <label for="pv-fit">Fit Mode</label>
+            <select id="pv-fit" data-sync-id="ss-fit">
+              <option value="blur-fill">Blur Fill</option>
+              <option value="contain">Fit / Letterbox</option>
+              <option value="cover">Fill / Crop</option>
+            </select>
+          </div>
+          <div class="pv-tweak-field">
+            <label for="pv-trans">Transition</label>
+            <select id="pv-trans" data-sync-id="ss-transition">
+              <option value="crossfade">Crossfade</option>
+              <option value="ken-burns">Ken Burns</option>
+              <option value="slide-left">Slide Left</option>
+              <option value="slide-right">Slide Right</option>
+              <option value="slide-up">Slide Up</option>
+              <option value="zoom-in">Zoom In</option>
+              <option value="zoom-out">Zoom Out</option>
+              <option value="blur">Blur</option>
+              <option value="flip">3D Flip</option>
+              <option value="random">Random</option>
+            </select>
+          </div>
+        </div>
+        <div class="pv-tweak-checks">
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="ss-caption" /> Caption</label>
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="ss-clock" /> Clock</label>
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="ss-date" /> Date</label>
+        </div>
+
+        <div class="pv-tweak-sec">Panel Modules (Independent)</div>
+        <div class="pv-tweak-checks">
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-enabled" /> Calendar</label>
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-enabled" /> Weather</label>
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-panel-time" /> Panel Time</label>
+          <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-panel-date" /> Panel Date</label>
+        </div>
+
+        <div id="pv-panel-shared">
+          <div class="pv-tweak-field">
+            <label for="pv-cal-size">Panel Size: <strong id="pv-cal-size-lbl">30%</strong></label>
+            <input type="range" id="pv-cal-size" min="15" max="50" step="1" data-sync-id="cal-size" />
+          </div>
+          <div class="pv-tweak-grid">
+            <div class="pv-tweak-field">
+              <label for="pv-cal-land">Landscape Side</label>
+              <select id="pv-cal-land" data-sync-id="cal-land-pos">
+                <option value="left">Left</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-port">Portrait Side</label>
+              <select id="pv-cal-port" data-sync-id="cal-port-pos">
+                <option value="top">Top</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-font">Font</label>
+              <select id="pv-cal-font" data-sync-id="cal-font">
+                <option value="sans">Modern Sans</option>
+                <option value="serif">Classic Serif</option>
+                <option value="editorial">Editorial</option>
+                <option value="rounded">Rounded</option>
+                <option value="mono">Monospace</option>
+              </select>
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-wt">Weight</label>
+              <select id="pv-cal-wt" data-sync-id="cal-font-weight">
+                <option value="light">Light</option>
+                <option value="normal">Normal</option>
+                <option value="semibold">Semi-Bold</option>
+                <option value="bold">Bold</option>
+              </select>
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-st">Style</label>
+              <select id="pv-cal-st" data-sync-id="cal-font-style">
+                <option value="normal">Normal</option>
+                <option value="italic">Italic</option>
+              </select>
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-fs">Font Size: <strong id="pv-cal-fs-lbl">100%</strong></label>
+              <input type="range" id="pv-cal-fs" min="70" max="150" step="5" data-sync-id="cal-font-size" />
+            </div>
+          </div>
+          <div class="pv-tweak-grid" style="grid-template-columns:repeat(4,1fr);">
+            <div class="pv-tweak-field">
+              <label for="pv-cal-tc">Font</label>
+              <input type="color" id="pv-cal-tc" data-sync-id="cal-text-color" />
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-ac">Today</label>
+              <input type="color" id="pv-cal-ac" data-sync-id="cal-accent-color" />
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-hc">Holiday</label>
+              <input type="color" id="pv-cal-hc" data-sync-id="cal-holiday-color" />
+            </div>
+            <div class="pv-tweak-field">
+              <label for="pv-cal-bg">BG</label>
+              <input type="color" id="pv-cal-bg" data-sync-id="cal-bg-color" />
+            </div>
+          </div>
+          <div class="pv-tweak-field">
+            <label for="pv-cal-op">Background Opacity: <strong id="pv-cal-op-lbl">95%</strong></label>
+            <input type="range" id="pv-cal-op" min="30" max="100" step="5" data-sync-id="cal-bg-opacity" />
+          </div>
+        </div>
+
+        <div id="pv-cal-tweaks">
+          <div class="pv-tweak-sec">Calendar &amp; Holidays</div>
+          <div class="pv-tweak-field">
+            <label for="pv-cal-wk">Week Start</label>
+            <select id="pv-cal-wk" data-sync-id="cal-week-start">
+              <option value="sunday">Sunday</option>
+              <option value="monday">Monday</option>
+            </select>
+          </div>
+          <div class="pv-tweak-checks">
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-holidays-enabled" /> Holidays</label>
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-show-holiday-names" /> Holiday Names</label>
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-week-nums" /> Week #</label>
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-adj-days" /> Adjacent</label>
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="cal-weekends" /> Weekends</label>
+          </div>
+        </div>
+
+        <div id="pv-weather-tweaks">
+          <div class="pv-tweak-sec">Weather Details</div>
+          <div class="pv-tweak-checks">
+            <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-show-fc" /> Forecast</label>
+          </div>
+            <div class="pv-tweak-grid">
+              <div class="pv-tweak-field">
+                <label for="pv-w-units">Units</label>
+                <select id="pv-w-units" data-sync-id="w-units">
+                  <option value="imperial">&deg;F / mph</option>
+                  <option value="metric">&deg;C / km/h</option>
+                </select>
+              </div>
+              <div class="pv-tweak-field">
+                <label for="pv-w-days">Forecast Days</label>
+                <select id="pv-w-days" data-sync-id="w-fc-days">
+                  <option value="1">1 day</option>
+                  <option value="2">2 days</option>
+                  <option value="3">3 days</option>
+                  <option value="4">4 days</option>
+                  <option value="5">5 days</option>
+                  <option value="6">6 days</option>
+                  <option value="7">7 days</option>
+                </select>
+              </div>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin:4px 0 4px;">Current Weather Fields</div>
+            <div class="pv-tweak-checks">
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-icon" /> Icon</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-cond" /> Condition</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-temp" /> Temp</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-hl" /> High/Low</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-wind" /> Wind</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-humid" /> Humidity</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-cur-aqi" /> AQI</label>
+            </div>
+            <div style="font-size:0.72rem;color:var(--muted);margin:4px 0 4px;">Forecast Fields</div>
+            <div class="pv-tweak-checks">
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-icon" /> Icon</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-cond" /> Condition</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-hl" /> High/Low</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-wind" /> Wind</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-humid" /> Humidity</label>
+              <label class="pv-chk-pill"><input type="checkbox" data-sync-id="w-fc-aqi" /> AQI</label>
+            </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="gallery-lightbox" role="dialog" aria-modal="true" aria-label="Photo preview">
+    <div class="lb-head">
+      <div class="lb-meta">
+        <div class="lb-title" id="lb-title">--</div>
+        <div class="lb-sub" id="lb-sub">--</div>
+      </div>
+      <button class="btn" id="btn-lb-close" type="button" aria-label="Close preview">&#10005; Close</button>
+    </div>
+    <div class="lb-stage" id="lb-stage">
+      <img id="lb-img" alt="Selected slideshow item" />
+      <video id="lb-video" controls playsinline></video>
+    </div>
+    <div class="lb-foot">
+      <button class="btn" id="btn-lb-prev" type="button">&#9664; Prev</button>
+      <button class="btn btn-primary" id="btn-lb-show" type="button">&#9654; Show on Frame</button>
+      <button class="btn" id="btn-lb-next" type="button">Next &#9654;</button>
+    </div>
+  </div>
 
   <div id="admin-osk-drawer">
     <div class="admin-osk-inner">
@@ -1293,12 +2428,133 @@
 
   <script>
     const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const HOLIDAY_COUNTRIES = [
+      ["US", "United States"], ["CA", "Canada"], ["GB", "United Kingdom"], ["AU", "Australia"],
+      ["NZ", "New Zealand"], ["IE", "Ireland"], ["DE", "Germany"], ["FR", "France"],
+      ["ES", "Spain"], ["IT", "Italy"], ["NL", "Netherlands"], ["SE", "Sweden"],
+      ["NO", "Norway"], ["JP", "Japan"], ["KR", "South Korea"], ["CN", "China"],
+      ["TW", "Taiwan"], ["IN", "India"], ["SG", "Singapore"], ["PH", "Philippines"],
+      ["MX", "Mexico"], ["BR", "Brazil"], ["IL", "Israel"],
+    ];
+    const HOLIDAY_RELIGIONS = [
+      ["christian", "Christian"],
+      ["islamic", "Islamic"],
+      ["jewish", "Jewish"],
+      ["hindu", "Hindu"],
+      ["buddhist", "Buddhist"],
+      ["lunar", "Lunar / East Asian"],
+    ];
     let activeDays = new Set([0, 1, 2, 3, 4, 5, 6]);
+    let selectedHolidayCountries = new Set(["US"]);
+    let selectedHolidayReligions = new Set();
+    let draftHolidaysCacheKey = "";
+    let draftHolidaysList = [];
     let currentPower = { is_on: true, reason: "schedule" };
     let activeTab = "home";
     let activeDetail = null;
     let sysPollTimer = null;
     let latestLogs = [];
+    let latestSyncState = { state: "idle", message: "" };
+    let galleryItems = [];
+    let galleryMeta = null;
+    let galleryLoaded = false;
+    let galleryStale = true;
+    let galleryFilterType = "all";
+    let gallerySearchQuery = "";
+    let filteredGalleryItems = [];
+    let lightboxIndex = -1;
+    let currentNowPlayingId = null;
+    let lastSavedConfig = null;
+    let savedConfigJson = "";
+    let hasUnsavedChanges = false;
+    let isLoggingOut = false;
+    let lastWeatherSnapshot = null;
+    let previewOpen = false;
+    let previewReady = false;
+    let previewRatioKey = "16:9";
+    let previewRatioUserPicked = false;
+    let previewOrientation = "landscape";
+    let previewTweaksVisible = true;
+    let detectedDisplayInfo = null;
+
+    const PREVIEW_RATIOS = {
+      "16:9":  { rw: 16, rh: 9,  vw: 1280, vh: 720,  label: "16:9 Widescreen" },
+      "16:10": { rw: 16, rh: 10, vw: 1280, vh: 800,  label: "16:10 Monitor" },
+      "4:3":   { rw: 4,  rh: 3,  vw: 1024, vh: 768,  label: "4:3 Classic" },
+      "3:2":   { rw: 3,  rh: 2,  vw: 1200, vh: 800,  label: "3:2 Photo" },
+      "5:4":   { rw: 5,  rh: 4,  vw: 1000, vh: 800,  label: "5:4 Standard" },
+      "21:9":  { rw: 21, rh: 9,  vw: 1470, vh: 630,  label: "21:9 Ultrawide" },
+      "1:1":   { rw: 1,  rh: 1,  vw: 960,  vh: 960,  label: "1:1 Square" },
+    };
+
+    function applyDetectedDisplayInfo(info) {
+      if (!info || typeof info !== "object") return;
+      detectedDisplayInfo = info;
+
+      const detEl = $("ss-detected-display");
+      const sysDispEl = $("sys-display-summary");
+      const detChip = $("pv-ratio-detected");
+
+      if (info.detected && info.width > 0 && info.height > 0) {
+        const longSide = Math.max(info.width, info.height);
+        const shortSide = Math.min(info.width, info.height);
+        const aspect = longSide / shortSide;
+        const vw = 1280;
+        const vh = Math.max(400, Math.round(vw / aspect));
+        const ratioLbl = info.ratio || info.exact_ratio || "16:9";
+        const orientLbl = info.orientation === "portrait" ? "Portrait" : "Landscape";
+        PREVIEW_RATIOS.detected = {
+          rw: longSide,
+          rh: shortSide,
+          vw,
+          vh,
+          ratioText: ratioLbl,
+          label: `Detected ${info.width}×${info.height} (${ratioLbl})`,
+        };
+        if (detEl) {
+          detEl.textContent = `${ratioLbl}  •  ${info.width} × ${info.height} (${orientLbl})`;
+        }
+        if (sysDispEl) {
+          sysDispEl.textContent = `Display Output: ${info.width} × ${info.height} (${ratioLbl} ${orientLbl})`;
+        }
+        if (detChip) {
+          detChip.textContent = `Detected (${ratioLbl})`;
+          detChip.classList.remove("hidden");
+        }
+        if (!previewRatioUserPicked) {
+          previewRatioKey = "detected";
+          $("pv-ratio-chips").querySelectorAll(".pv-chip").forEach((btn) => {
+            btn.classList.toggle("active", btn.dataset.ratio === "detected");
+          });
+        }
+      } else {
+        if (detEl) {
+          detEl.textContent = "Not detected (using 16:9 default)";
+        }
+        if (sysDispEl) {
+          sysDispEl.textContent = "Display Output: Not detected (defaulting to 16:9)";
+        }
+        if (detChip) detChip.classList.add("hidden");
+      }
+
+      applyNowStageAspectRatio();
+      if (previewOpen) layoutPreviewFrame();
+    }
+
+    function applyNowStageAspectRatio() {
+      const stageEl = $("now-stage");
+      if (!stageEl) return;
+      const orient = $("ss-orientation").value || "0";
+      const isPort = orient === "90" || orient === "270";
+      stageEl.classList.toggle("portrait", isPort);
+      if (detectedDisplayInfo && detectedDisplayInfo.detected && detectedDisplayInfo.width > 0 && detectedDisplayInfo.height > 0) {
+        const longSide = Math.max(detectedDisplayInfo.width, detectedDisplayInfo.height);
+        const shortSide = Math.min(detectedDisplayInfo.width, detectedDisplayInfo.height);
+        stageEl.style.aspectRatio = isPort ? `${shortSide} / ${longSide}` : `${longSide} / ${shortSide}`;
+      } else {
+        stageEl.style.aspectRatio = "";
+      }
+    }
 
     const $ = (id) => document.getElementById(id);
 
@@ -1314,10 +2570,12 @@
       if (typeof closeAdminOSK === "function") closeAdminOSK();
       activeTab = tab;
       $("tab-home").classList.toggle("hidden", tab !== "home");
+      $("tab-gallery").classList.toggle("hidden", tab !== "gallery");
       $("tab-settings").classList.toggle("hidden", tab !== "settings");
       $("tab-system").classList.toggle("hidden", tab !== "system");
 
       $("nav-home").classList.toggle("active", tab === "home");
+      $("nav-gallery").classList.toggle("active", tab === "gallery");
       $("nav-settings").classList.toggle("active", tab === "settings");
       $("nav-system").classList.toggle("active", tab === "system");
 
@@ -1326,7 +2584,18 @@
       } else {
         $("btn-back").classList.add("hidden");
         $("topbar-title").textContent =
-          tab === "home" ? "NixFrame" : tab === "settings" ? "Settings" : "System & Logs";
+          tab === "home" ? "NixFrame"
+          : tab === "gallery" ? "Gallery"
+          : tab === "settings" ? "Settings"
+          : "System & Logs";
+      }
+
+      if (tab === "gallery") {
+        if (!galleryLoaded || galleryStale) {
+          loadGallery(false).catch(() => {});
+        } else {
+          updateGalleryLiveHighlight();
+        }
       }
 
       if (tab === "system") {
@@ -1367,6 +2636,7 @@
         slideshow: "Slideshow & Transitions",
         video: "Video & Audio",
         clock: "Clock & Date Overlay",
+        calendar: "Calendar & Weather",
         power: "Screen Schedule & Power",
         security: "Security & Access",
       };
@@ -1408,6 +2678,33 @@
         ? "Off"
         : `${[clk ? "Time" : "", dt ? "Date" : ""].filter(Boolean).join(" + ")} • ${$("ss-clock-style").value} • ${$("ss-clock-pos").value}`;
 
+      const calOn = $("cal-enabled").checked;
+      const wOn = $("w-enabled").checked;
+      const panelOn = calOn || wOn;
+      let calSub = "Off";
+      if (panelOn) {
+        const sizePct = $("cal-size").value || 30;
+        const orient = $("ss-orientation").value || "0";
+        const posLabel = (orient === "90" || orient === "270")
+          ? ($("cal-port-pos").value === "top" ? "Top" : "Bottom")
+          : ($("cal-land-pos").value === "left" ? "Left" : "Right");
+        const activeParts = [];
+        if (calOn) {
+          const holPart = $("cal-holidays-enabled").checked ? " + Holidays" : "";
+          activeParts.push("Calendar" + holPart);
+        }
+        if (wOn) {
+          const wLoc = $("w-location").value.trim();
+          activeParts.push(wLoc ? `Weather (${wLoc})` : "Weather");
+        }
+        if ($("cal-panel-time").checked || $("cal-panel-date").checked) {
+          activeParts.push("Date/Time");
+        }
+        calSub = `${posLabel} ${sizePct}% • ${activeParts.join(" + ")}`;
+      }
+      $("sub-calendar").textContent = calSub;
+      $("quick-sub-calendar").textContent = calSub;
+
       const dpOn = $("dp-enabled").checked;
       const pwrSub = dpOn
         ? `${$("dp-on").value} – ${$("dp-off").value} • ${$("dp-backend").value}`
@@ -1432,6 +2729,7 @@
           if (activeDays.has(idx)) activeDays.delete(idx);
           else activeDays.add(idx);
           renderDays();
+          updateUnsavedState();
         };
         container.appendChild(btn);
       });
@@ -1441,6 +2739,111 @@
       const mode = $("src-mode").value;
       $("local-fields").classList.toggle("hidden", mode !== "local");
       $("nixplay-fields").classList.toggle("hidden", mode !== "nixplay");
+    }
+
+    function renderHolidayChips() {
+      const cBox = $("cal-holiday-countries");
+      if (cBox) {
+        cBox.innerHTML = "";
+        HOLIDAY_COUNTRIES.forEach(([code, label]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "day-chip" + (selectedHolidayCountries.has(code) ? " active" : "");
+          btn.textContent = label;
+          btn.onclick = () => {
+            if (selectedHolidayCountries.has(code)) selectedHolidayCountries.delete(code);
+            else selectedHolidayCountries.add(code);
+            renderHolidayChips();
+            updateCategorySummaries();
+            updateUnsavedState();
+            fetchDraftHolidays().catch(() => {});
+          };
+          cBox.appendChild(btn);
+        });
+      }
+      const rBox = $("cal-holiday-religions");
+      if (rBox) {
+        rBox.innerHTML = "";
+        HOLIDAY_RELIGIONS.forEach(([key, label]) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "day-chip" + (selectedHolidayReligions.has(key) ? " active" : "");
+          btn.textContent = label;
+          btn.onclick = () => {
+            if (selectedHolidayReligions.has(key)) selectedHolidayReligions.delete(key);
+            else selectedHolidayReligions.add(key);
+            renderHolidayChips();
+            updateCategorySummaries();
+            updateUnsavedState();
+            fetchDraftHolidays().catch(() => {});
+          };
+          rBox.appendChild(btn);
+        });
+      }
+    }
+
+    async function fetchDraftHolidays() {
+      if (!$("cal-holidays-enabled").checked) {
+        draftHolidaysList = [];
+        draftHolidaysCacheKey = "";
+        if (previewOpen) pushDraftToPreview();
+        return;
+      }
+      const countries = Array.from(selectedHolidayCountries).sort();
+      const religions = Array.from(selectedHolidayReligions).sort();
+      const year = new Date().getFullYear();
+      const key = `${year}|${countries.join(",")}|${religions.join(",")}`;
+      if (key === draftHolidaysCacheKey) {
+        if (previewOpen) pushDraftToPreview();
+        return;
+      }
+      const qs = new URLSearchParams({
+        year: String(year),
+        countries: countries.join(","),
+        religions: religions.join(","),
+      });
+      const res = await apiFetch(`/api/holidays?${qs.toString()}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      draftHolidaysCacheKey = key;
+      draftHolidaysList = Array.isArray(data.holidays) ? data.holidays : [];
+      if (previewOpen) pushDraftToPreview();
+    }
+
+    function updateCalendarWeatherVisibility() {
+      const calOn = $("cal-enabled").checked;
+      const wOn = $("w-enabled").checked;
+      const panelOn = calOn || wOn;
+      $("panel-dt-toggles").classList.toggle("hidden", !panelOn);
+      $("panel-shared-wrap").classList.toggle("hidden", !panelOn);
+      $("cal-only-wrap").classList.toggle("hidden", !calOn);
+      $("cal-holidays-opts").classList.toggle("hidden", !$("cal-holidays-enabled").checked);
+      $("weather-options-wrap").classList.toggle("hidden", !wOn);
+      $("weather-forecast-opts").classList.toggle("hidden", !$("w-show-fc").checked);
+      $("cal-disabled-note").classList.toggle("hidden", panelOn);
+    }
+
+    function renderWeatherTestPreview(el, snap) {
+      if (!snap || !snap.current) return;
+      const c = snap.current;
+      const tUnit = snap.temp_unit || "°F";
+      const wUnit = snap.wind_unit || "mph";
+      const bits = [];
+      if (c.temp != null) bits.push(`${c.temp}${tUnit}`);
+      if (c.condition) bits.push(c.condition);
+      if (c.high != null || c.low != null) bits.push(`H:${c.high ?? "--"}° / L:${c.low ?? "--"}°`);
+      if (c.wind_speed != null) bits.push(`Wind ${c.wind_speed} ${wUnit}`);
+      if (c.humidity != null) bits.push(`Humidity ${c.humidity}%`);
+      if (c.aqi != null) bits.push(`AQI ${c.aqi} (${c.aqi_category || ""})`);
+      const fcCount = Array.isArray(snap.forecast) ? snap.forecast.length : 0;
+      const updated = snap.fetched_at
+        ? new Date(snap.fetched_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : "";
+      el.innerHTML =
+        `<strong>${escapeHtml(snap.location_name || snap.location_query || "")}</strong> ` +
+        `<span style="opacity:0.75;">(${escapeHtml(snap.provider_label || snap.provider || "")}${updated ? ` • ${escapeHtml(updated)}` : ""})</span><br>` +
+        `${escapeHtml(bits.join(" • "))}` +
+        (fcCount > 0 ? `<br><span style="opacity:0.8;">Forecast loaded: ${fcCount} ${fcCount === 1 ? "day" : "days"}</span>` : "");
     }
 
     function populateForm(cfg) {
@@ -1479,8 +2882,66 @@
       $("dp-backend").value = cfg.display_power.backend;
       $("dp-output").value = cfg.display_power.output_name;
       activeDays = new Set(cfg.display_power.active_days || [0, 1, 2, 3, 4, 5, 6]);
+
+      const cal = cfg.calendar || {};
+      $("cal-enabled").checked = Boolean(cal.enabled);
+      const calSize = Number(cal.size_percent ?? 30);
+      $("cal-size").value = calSize;
+      $("cal-size-label").textContent = `${calSize}%`;
+      $("cal-land-pos").value = cal.landscape_position || "right";
+      $("cal-port-pos").value = cal.portrait_position || "bottom";
+      $("cal-week-start").value = cal.week_start || "sunday";
+      $("cal-adj-days").checked = cal.show_adjacent_days !== false;
+      $("cal-weekends").checked = cal.highlight_weekends !== false;
+      $("cal-week-nums").checked = Boolean(cal.show_week_numbers);
+      $("cal-panel-time").checked = Boolean(cal.panel_show_time);
+      $("cal-panel-date").checked = Boolean(cal.panel_show_date);
+      $("cal-holidays-enabled").checked = Boolean(cal.holidays_enabled);
+      $("cal-holiday-color").value = cal.holiday_color || "#f59e0b";
+      $("cal-show-holiday-names").checked = cal.show_holiday_names !== false;
+      selectedHolidayCountries = new Set(Array.isArray(cal.holiday_countries) ? cal.holiday_countries : ["US"]);
+      selectedHolidayReligions = new Set(Array.isArray(cal.holiday_religions) ? cal.holiday_religions : []);
+      $("cal-font").value = cal.font_family || "sans";
+      const calFs = Number(cal.font_size ?? 100);
+      $("cal-font-size").value = calFs;
+      $("cal-font-size-label").textContent = `${calFs}%`;
+      $("cal-font-weight").value = cal.font_weight || "normal";
+      $("cal-font-style").value = cal.font_style || "normal";
+      $("cal-text-color").value = cal.text_color || "#f0f4fa";
+      $("cal-accent-color").value = cal.accent_color || "#4f8cff";
+      $("cal-bg-color").value = cal.background_color || "#0e131c";
+      const calOp = Number(cal.background_opacity ?? 95);
+      $("cal-bg-opacity").value = calOp;
+      $("cal-bg-opacity-label").textContent = `${calOp}%`;
+
+      const w = cfg.weather || {};
+      $("w-enabled").checked = Boolean(w.enabled);
+      $("w-location").value = w.location || "";
+      $("w-provider").value = w.provider || "open-meteo";
+      $("w-units").value = w.units || "imperial";
+      $("w-interval").value = String(w.refresh_interval_hours ?? 1);
+      $("w-show-fc").checked = w.show_forecast !== false;
+      $("w-fc-days").value = String(w.forecast_days ?? 5);
+      const cf = w.current_fields || {};
+      $("w-cur-icon").checked = cf.icon !== false;
+      $("w-cur-cond").checked = cf.condition !== false;
+      $("w-cur-temp").checked = cf.current_temp !== false;
+      $("w-cur-hl").checked = cf.high_low !== false;
+      $("w-cur-wind").checked = cf.wind !== false;
+      $("w-cur-humid").checked = cf.humidity !== false;
+      $("w-cur-aqi").checked = cf.air_quality !== false;
+      const ff = w.forecast_fields || {};
+      $("w-fc-icon").checked = ff.icon !== false;
+      $("w-fc-cond").checked = Boolean(ff.condition);
+      $("w-fc-hl").checked = ff.high_low !== false;
+      $("w-fc-wind").checked = Boolean(ff.wind);
+      $("w-fc-humid").checked = Boolean(ff.humidity);
+      $("w-fc-aqi").checked = Boolean(ff.air_quality);
+
       renderDays();
+      renderHolidayChips();
       updateSourceVisibility();
+      updateCalendarWeatherVisibility();
       updateCategorySummaries(cfg.auth ? Boolean(cfg.auth.is_default_password) : undefined);
     }
 
@@ -1488,6 +2949,9 @@
       if (!status) return;
       if (status.touch && typeof status.touch.detected === "boolean") {
         hardwareTouchDetected = status.touch.detected;
+      }
+      if (status.display_info) {
+        applyDetectedDisplayInfo(status.display_info);
       }
       if (Array.isArray(status.urls) && status.urls.length > 0) {
         $("mdns-url").textContent = status.urls.join("  •  ");
@@ -1502,6 +2966,7 @@
       updateCategorySummaries(Boolean(status.is_default_password));
 
       const sync = status.sync || {};
+      latestSyncState = sync;
       const state = sync.state || "idle";
       const cls = state === "error" ? "pill-err" : state === "syncing" ? "pill-warn" : "pill-ok";
       let syncLabel = state.toUpperCase();
@@ -1512,7 +2977,12 @@
       if (state === "syncing" && sync.message) {
         $("hero-summary").textContent = sync.message;
       }
-      $("stat-photos").textContent = `${status.playlist_count ?? 0} / ${status.cached_count ?? 0}`;
+      const plCount = status.playlist_count ?? 0;
+      const cacheCount = status.cached_count ?? 0;
+      $("stat-photos").textContent = `${plCount} / ${cacheCount}`;
+      $("quick-sub-gallery").textContent = plCount > 0
+        ? `${plCount} ${plCount === 1 ? "item" : "items"} selected for slideshow`
+        : "No slideshow items cached yet";
       $("stat-last-sync").textContent = sync.last_sync_at
         ? new Date(sync.last_sync_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
         : "Never";
@@ -1534,13 +3004,24 @@
       if (status.now_playing) {
         updateNowPlayingUI(status.now_playing);
       }
+      if (status.weather) {
+        if (status.weather.snapshot) {
+          lastWeatherSnapshot = status.weather.snapshot;
+        }
+        const resEl = $("w-test-result");
+        if (status.weather.snapshot && $("w-enabled").checked) {
+          resEl.classList.remove("hidden");
+          renderWeatherTestPreview(resEl, status.weather.snapshot);
+        } else if (status.weather.last_error && $("w-enabled").checked) {
+          resEl.classList.remove("hidden");
+          resEl.textContent = "Last weather error: " + status.weather.last_error;
+        }
+      }
     }
 
     function updateNowPlayingUI(np) {
       if (!np) return;
-      const stageEl = $("now-stage");
-      const orient = $("ss-orientation").value || "0";
-      stageEl.classList.toggle("portrait", orient === "90" || orient === "270");
+      applyNowStageAspectRatio();
 
       const imgEl = $("now-img");
       const vidEl = $("now-video");
@@ -1551,6 +3032,8 @@
 
       const state = np.state || "waiting";
       const item = np.item;
+      currentNowPlayingId = (state === "playing" && item && item.id) ? item.id : null;
+      updateGalleryLiveHighlight();
 
       if (state === "playing" && item && item.url) {
         badgeEl.innerHTML = `<span class="pill pill-ok">LIVE</span>`;
@@ -1618,12 +3101,16 @@
 
     async function loadInitial() {
       const [cfgRes, statusRes] = await Promise.all([apiFetch("/api/config"), apiFetch("/api/status")]);
-      populateForm(await cfgRes.json());
+      const cfg = await cfgRes.json();
+      lastSavedConfig = cfg;
+      populateForm(cfg);
+      savedConfigJson = JSON.stringify(collectConfigPayload());
+      updateUnsavedState();
       updateStatusUI(await statusRes.json());
     }
 
-    async function saveSettings(extraPatch = {}) {
-      const payload = {
+    function collectConfigPayload(extraPatch = {}) {
+      return {
         ...extraPatch,
         source: {
           mode: $("src-mode").value,
@@ -1662,7 +3149,109 @@
           output_name: $("dp-output").value.trim() || "HDMI-A-1",
           active_days: Array.from(activeDays).sort((a, b) => a - b),
         },
+        calendar: {
+          enabled: $("cal-enabled").checked,
+          size_percent: Number($("cal-size").value),
+          landscape_position: $("cal-land-pos").value,
+          portrait_position: $("cal-port-pos").value,
+          week_start: $("cal-week-start").value,
+          show_adjacent_days: $("cal-adj-days").checked,
+          highlight_weekends: $("cal-weekends").checked,
+          show_week_numbers: $("cal-week-nums").checked,
+          panel_show_time: $("cal-panel-time").checked,
+          panel_show_date: $("cal-panel-date").checked,
+          holidays_enabled: $("cal-holidays-enabled").checked,
+          holiday_countries: Array.from(selectedHolidayCountries).sort(),
+          holiday_religions: Array.from(selectedHolidayReligions).sort(),
+          holiday_color: $("cal-holiday-color").value,
+          show_holiday_names: $("cal-show-holiday-names").checked,
+          font_family: $("cal-font").value,
+          font_size: Number($("cal-font-size").value),
+          font_weight: $("cal-font-weight").value,
+          font_style: $("cal-font-style").value,
+          text_color: $("cal-text-color").value,
+          accent_color: $("cal-accent-color").value,
+          background_color: $("cal-bg-color").value,
+          background_opacity: Number($("cal-bg-opacity").value),
+        },
+        weather: {
+          enabled: $("w-enabled").checked,
+          location: $("w-location").value.trim(),
+          provider: $("w-provider").value,
+          units: $("w-units").value,
+          refresh_interval_hours: Number($("w-interval").value),
+          show_forecast: $("w-show-fc").checked,
+          forecast_days: Number($("w-fc-days").value),
+          current_fields: {
+            icon: $("w-cur-icon").checked,
+            condition: $("w-cur-cond").checked,
+            current_temp: $("w-cur-temp").checked,
+            high_low: $("w-cur-hl").checked,
+            wind: $("w-cur-wind").checked,
+            humidity: $("w-cur-humid").checked,
+            air_quality: $("w-cur-aqi").checked,
+          },
+          forecast_fields: {
+            icon: $("w-fc-icon").checked,
+            condition: $("w-fc-cond").checked,
+            high_low: $("w-fc-hl").checked,
+            wind: $("w-fc-wind").checked,
+            humidity: $("w-fc-humid").checked,
+            air_quality: $("w-fc-aqi").checked,
+          },
+        },
       };
+    }
+
+    function updateUnsavedState() {
+      if (!savedConfigJson) return;
+      hasUnsavedChanges = JSON.stringify(collectConfigPayload()) !== savedConfigJson;
+
+      $("unsaved-banner").classList.toggle("visible", hasUnsavedChanges);
+      const saveBtn = $("btn-save");
+      saveBtn.textContent = hasUnsavedChanges ? "Save*" : "Save";
+      saveBtn.classList.toggle("btn-unsaved", hasUnsavedChanges);
+      saveBtn.classList.toggle("btn-primary", !hasUnsavedChanges);
+
+      const pvBadge = $("pv-status-badge");
+      if (pvBadge) {
+        pvBadge.innerHTML = hasUnsavedChanges
+          ? '<span class="pill pill-warn">UNSAVED DRAFT — Not permanent until saved</span>'
+          : '<span class="pill pill-ok">SAVED SETTINGS</span>';
+      }
+      const pvDiscard = $("btn-pv-discard");
+      if (pvDiscard) pvDiscard.classList.toggle("hidden", !hasUnsavedChanges);
+      const pvSave = $("btn-pv-save");
+      if (pvSave) {
+        pvSave.textContent = hasUnsavedChanges ? "Save Changes" : "Save";
+        pvSave.classList.toggle("btn-unsaved", hasUnsavedChanges);
+        pvSave.classList.toggle("btn-primary", !hasUnsavedChanges);
+      }
+      const pvNote = $("pv-tweak-note");
+      if (pvNote) {
+        pvNote.innerHTML = hasUnsavedChanges
+          ? '<strong>Unsaved Draft Active:</strong> Changes are temporary and are <strong>not permanent until you click Save</strong>.'
+          : '<strong>Sandbox Preview:</strong> Play freely with settings below — changes are <strong>not permanent until you click Save</strong>.';
+      }
+      if (previewOpen) {
+        pushDraftToPreview();
+      }
+    }
+
+    function discardUnsavedChanges() {
+      if (!lastSavedConfig) return;
+      populateForm(lastSavedConfig);
+      savedConfigJson = JSON.stringify(collectConfigPayload());
+      updateUnsavedState();
+      if (previewOpen) {
+        syncQuickTweaksFromForm();
+        pushDraftToPreview();
+      }
+      showToast("Unsaved changes discarded");
+    }
+
+    async function saveSettings(extraPatch = {}) {
+      const payload = collectConfigPayload(extraPatch);
 
       const res = await apiFetch("/api/config", {
         method: "PUT",
@@ -1670,8 +3259,19 @@
         body: JSON.stringify(payload),
       });
       const data = await res.json();
+      lastSavedConfig = data.config;
       populateForm(data.config);
+      savedConfigJson = JSON.stringify(collectConfigPayload());
+      updateUnsavedState();
+      if (previewOpen) {
+        syncQuickTweaksFromForm();
+        pushDraftToPreview();
+      }
       updateStatusUI(data.status);
+      galleryStale = true;
+      if (activeTab === "gallery") {
+        loadGallery(false).catch(() => {});
+      }
       showToast("Settings saved & applied");
     }
 
@@ -1700,7 +3300,280 @@
       $("ss-vol-label").textContent = v === 0 ? "Muted" : `${v}%`;
       updateCategorySummaries();
     });
-    $("settings-form").addEventListener("change", () => updateCategorySummaries());
+    $("cal-size").addEventListener("input", () => {
+      $("cal-size-label").textContent = `${$("cal-size").value}%`;
+      updateCategorySummaries();
+    });
+    $("cal-font-size").addEventListener("input", () => {
+      $("cal-font-size-label").textContent = `${$("cal-font-size").value}%`;
+    });
+    $("cal-bg-opacity").addEventListener("input", () => {
+      $("cal-bg-opacity-label").textContent = `${$("cal-bg-opacity").value}%`;
+    });
+    ["cal-enabled", "w-enabled", "w-show-fc", "cal-holidays-enabled", "cal-panel-time", "cal-panel-date"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        updateCalendarWeatherVisibility();
+        updateCategorySummaries();
+        if (id === "cal-holidays-enabled") {
+          fetchDraftHolidays().catch(() => {});
+        }
+      });
+    });
+    $("settings-form").addEventListener("change", () => {
+      applyNowStageAspectRatio();
+      updateCategorySummaries();
+      updateUnsavedState();
+    });
+    $("settings-form").addEventListener("input", () => {
+      updateUnsavedState();
+    });
+
+    /* Interactive Live Preview Studio (Preview without saving) */
+    function syncQuickTweaksFromForm() {
+      const panel = $("pv-tweak-panel");
+      if (!panel) return;
+      panel.querySelectorAll("[data-sync-id]").forEach((el) => {
+        const src = $(el.dataset.syncId);
+        if (!src) return;
+        if (el.type === "checkbox") el.checked = src.checked;
+        else el.value = src.value;
+      });
+      $("pv-cal-size-lbl").textContent = `${$("cal-size").value}%`;
+      $("pv-cal-fs-lbl").textContent = `${$("cal-font-size").value}%`;
+      $("pv-cal-op-lbl").textContent = `${$("cal-bg-opacity").value}%`;
+      const calOn = $("cal-enabled").checked;
+      const wOn = $("w-enabled").checked;
+      $("pv-panel-shared").classList.toggle("hidden", !(calOn || wOn));
+      $("pv-cal-tweaks").classList.toggle("hidden", !calOn);
+      $("pv-weather-tweaks").classList.toggle("hidden", !wOn);
+    }
+
+    function layoutPreviewFrame() {
+      if (!previewOpen) return;
+      const spec = PREVIEW_RATIOS[previewRatioKey] || PREVIEW_RATIOS["16:9"];
+      const isPort = previewOrientation === "portrait";
+      const virtW = isPort ? spec.vh : spec.vw;
+      const virtH = isPort ? spec.vw : spec.vh;
+      const targetRatio = virtW / virtH;
+
+      const stageWrap = $("pv-stage-wrap");
+      const availW = Math.max(180, stageWrap.clientWidth - 44);
+      const availH = Math.max(160, stageWrap.clientHeight - 62);
+
+      let fitW = availW;
+      let fitH = fitW / targetRatio;
+      if (fitH > availH) {
+        fitH = availH;
+        fitW = fitH * targetRatio;
+      }
+      const scale = fitW / virtW;
+
+      const vp = $("preview-viewport");
+      const iframe = $("preview-iframe");
+      vp.style.width = `${Math.floor(fitW)}px`;
+      vp.style.height = `${Math.floor(fitH)}px`;
+      iframe.style.width = `${virtW}px`;
+      iframe.style.height = `${virtH}px`;
+      iframe.style.transform = `scale(${scale})`;
+
+      let ratioDisp = previewRatioKey;
+      if (previewRatioKey === "detected") {
+        ratioDisp = spec.ratioText || "Detected";
+      } else if (isPort && spec.rw !== spec.rh) {
+        ratioDisp = `${spec.rh}:${spec.rw}`;
+      }
+      const orientLbl = isPort ? "Portrait" : "Landscape";
+      const draftTag = hasUnsavedChanges ? "Unsaved Draft" : "Saved Settings";
+      $("pv-dim-caption").textContent = `${ratioDisp} (${spec.label}) • ${orientLbl} • ${draftTag}`;
+    }
+
+    function pushDraftToPreview() {
+      const iframe = $("preview-iframe");
+      if (!previewOpen || !iframe || !iframe.contentWindow) return;
+      const draft = collectConfigPayload();
+      const snapForDraft = (
+        lastWeatherSnapshot
+        && lastWeatherSnapshot.units === draft.weather.units
+        && (!draft.weather.location || (lastWeatherSnapshot.location_query || "").toLowerCase() === draft.weather.location.toLowerCase())
+      ) ? lastWeatherSnapshot : null;
+      iframe.contentWindow.postMessage(
+        {
+          type: "draft_preview",
+          slideshow: draft.slideshow,
+          calendar: draft.calendar,
+          holidays: draft.calendar.holidays_enabled ? draftHolidaysList : [],
+          weather_config: draft.weather,
+          weather_snapshot: snapForDraft,
+          preview_orientation: previewOrientation,
+        },
+        location.origin
+      );
+      layoutPreviewFrame();
+    }
+
+    function setPreviewRatio(ratioKey, isManual = true) {
+      if (!PREVIEW_RATIOS[ratioKey]) return;
+      if (isManual) previewRatioUserPicked = true;
+      previewRatioKey = ratioKey;
+      $("pv-ratio-chips").querySelectorAll(".pv-chip").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.ratio === ratioKey);
+      });
+      layoutPreviewFrame();
+    }
+
+    function setPreviewOrientation(orient) {
+      previewOrientation = orient === "portrait" ? "portrait" : "landscape";
+      $("btn-pv-land").classList.toggle("active", previewOrientation === "landscape");
+      $("btn-pv-port").classList.toggle("active", previewOrientation === "portrait");
+      layoutPreviewFrame();
+      pushDraftToPreview();
+    }
+
+    function openPreviewStudio() {
+      if (typeof closeAdminOSK === "function") closeAdminOSK();
+      previewOpen = true;
+      const ssOrient = $("ss-orientation").value || "0";
+      previewOrientation = (ssOrient === "90" || ssOrient === "270") ? "portrait" : "landscape";
+      $("btn-pv-land").classList.toggle("active", previewOrientation === "landscape");
+      $("btn-pv-port").classList.toggle("active", previewOrientation === "portrait");
+      $("pv-tweak-panel").classList.toggle("hidden", !previewTweaksVisible);
+      $("btn-pv-tweaks").classList.toggle("btn-primary", previewTweaksVisible);
+
+      syncQuickTweaksFromForm();
+      $("preview-modal").classList.add("visible");
+      document.body.style.overflow = "hidden";
+
+      const iframe = $("preview-iframe");
+      if (!iframe.getAttribute("src")) {
+        previewReady = false;
+        iframe.src = "/display?preview=1&draft=1";
+      }
+      updateUnsavedState();
+      if ($("cal-holidays-enabled").checked) {
+        fetchDraftHolidays().catch(() => {});
+      }
+      requestAnimationFrame(() => {
+        layoutPreviewFrame();
+        if (previewReady) pushDraftToPreview();
+      });
+    }
+
+    function closePreviewStudio() {
+      previewOpen = false;
+      $("preview-modal").classList.remove("visible");
+      if (lightboxIndex < 0) {
+        document.body.style.overflow = "";
+      }
+    }
+
+    window.addEventListener("message", (ev) => {
+      if (ev.origin !== location.origin || !ev.data) return;
+      if (ev.data.type === "preview_ready") {
+        previewReady = true;
+        if (previewOpen) pushDraftToPreview();
+      }
+    });
+    $("preview-iframe").addEventListener("load", () => {
+      previewReady = true;
+      if (previewOpen) {
+        pushDraftToPreview();
+        setTimeout(() => { if (previewOpen) pushDraftToPreview(); }, 250);
+      }
+    });
+    $("pv-ratio-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-ratio]");
+      if (btn) setPreviewRatio(btn.dataset.ratio);
+    });
+    $("btn-pv-close").addEventListener("click", closePreviewStudio);
+    $("btn-pv-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
+    $("btn-pv-discard").addEventListener("click", discardUnsavedChanges);
+    $("btn-pv-tweaks").addEventListener("click", () => {
+      previewTweaksVisible = !previewTweaksVisible;
+      $("pv-tweak-panel").classList.toggle("hidden", !previewTweaksVisible);
+      $("btn-pv-tweaks").classList.toggle("btn-primary", previewTweaksVisible);
+      requestAnimationFrame(layoutPreviewFrame);
+    });
+    $("btn-pv-prev").addEventListener("click", () => {
+      $("preview-iframe").contentWindow?.postMessage({ type: "preview_step", delta: -1 }, location.origin);
+    });
+    $("btn-pv-next").addEventListener("click", () => {
+      $("preview-iframe").contentWindow?.postMessage({ type: "preview_step", delta: 1 }, location.origin);
+    });
+
+    function handleQuickTweakInput(e) {
+      const el = e.target.closest("[data-sync-id]");
+      if (!el) return;
+      const target = $(el.dataset.syncId);
+      if (!target) return;
+      if (el.type === "checkbox") target.checked = el.checked;
+      else target.value = el.value;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      target.dispatchEvent(new Event("change", { bubbles: true }));
+      syncQuickTweaksFromForm();
+      updateUnsavedState();
+    }
+    $("pv-tweak-panel").addEventListener("input", handleQuickTweakInput);
+    $("pv-tweak-panel").addEventListener("change", handleQuickTweakInput);
+    window.addEventListener("resize", () => {
+      if (previewOpen) layoutPreviewFrame();
+    });
+    window.addEventListener("beforeunload", (e) => {
+      if (hasUnsavedChanges && !isLoggingOut) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    });
+
+    $("btn-test-weather").addEventListener("click", async () => {
+      const resEl = $("w-test-result");
+      resEl.classList.remove("hidden");
+      resEl.textContent = "Fetching live weather preview...";
+      try {
+        const res = await apiFetch("/api/weather/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: $("w-provider").value,
+            location: $("w-location").value.trim(),
+            units: $("w-units").value,
+            forecast_days: Number($("w-fc-days").value),
+            current_fields: { air_quality: $("w-cur-aqi").checked },
+            forecast_fields: { air_quality: $("w-fc-aqi").checked },
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          resEl.textContent = "Weather test failed: " + (data.error || "Unknown error");
+          return;
+        }
+        lastWeatherSnapshot = data.snapshot;
+        renderWeatherTestPreview(resEl, data.snapshot);
+        if (previewOpen) pushDraftToPreview();
+      } catch (err) {
+        resEl.textContent = "Weather test failed: " + err.message;
+      }
+    });
+
+    $("btn-refresh-weather").addEventListener("click", async () => {
+      const resEl = $("w-test-result");
+      resEl.classList.remove("hidden");
+      resEl.textContent = "Refreshing saved weather...";
+      try {
+        const res = await apiFetch("/api/weather/refresh", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          resEl.textContent = "Refresh failed: " + (data.error || data.last_error || "Save settings first");
+          showToast(data.error || "Weather refresh failed");
+          return;
+        }
+        lastWeatherSnapshot = data.snapshot;
+        renderWeatherTestPreview(resEl, data.snapshot);
+        if (previewOpen) pushDraftToPreview();
+        showToast("Weather updated on display");
+      } catch (err) {
+        resEl.textContent = "Refresh failed: " + err.message;
+      }
+    });
 
     $("btn-save").addEventListener("click", () => saveSettings({ setup_completed: true }));
     $("btn-sync").addEventListener("click", async () => {
@@ -1712,6 +3585,7 @@
       setPower(currentPower.is_on ? "off" : "on");
     });
     async function performLogout(reason = "logout") {
+      isLoggingOut = true;
       stopSysPolling();
       try {
         await fetch("/logout", { method: "POST" });
@@ -1774,16 +3648,321 @@
         data.albums.map((a) => `<button type="button" class="btn" style="padding:5px 10px;margin:3px;" onclick="document.getElementById('np-album').value='${a.name.replace(/'/g, "\\'")}'">${a.name} (${a.count})</button>`).join(" ");
     });
 
-    async function sendDisplayCommand(command) {
-      await apiFetch("/api/display/command", {
+    async function sendDisplayCommand(command, extra = {}) {
+      const res = await apiFetch("/api/display/command", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ command }),
+        body: JSON.stringify({ command, ...extra }),
       });
+      return res;
     }
 
     $("btn-prev-slide").addEventListener("click", () => sendDisplayCommand("prev"));
     $("btn-next-slide").addEventListener("click", () => sendDisplayCommand("next"));
+
+    function fmtGalleryDate(isoStr) {
+      if (!isoStr) return "";
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return "";
+      return d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str).replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    }
+
+    async function loadGallery(isPoll = false) {
+      const url = isPoll ? "/api/playlist?poll=1" : "/api/playlist";
+      const res = await apiFetch(url);
+      const data = await res.json();
+      galleryItems = Array.isArray(data.items) ? data.items : [];
+      galleryMeta = data.meta || null;
+      galleryLoaded = true;
+      galleryStale = false;
+      renderGallery();
+      if (lightboxIndex >= 0) {
+        if (filteredGalleryItems.length === 0) {
+          closeLightbox();
+        } else {
+          lightboxIndex = Math.min(lightboxIndex, filteredGalleryItems.length - 1);
+          renderLightboxItem();
+        }
+      }
+    }
+
+    function renderGallery() {
+      const meta = galleryMeta || {};
+      const total = galleryItems.length;
+      const photoCount = typeof meta.photo_count === "number"
+        ? meta.photo_count
+        : galleryItems.filter((i) => i.media_type !== "video").length;
+      const videoCount = typeof meta.video_count === "number"
+        ? meta.video_count
+        : galleryItems.filter((i) => i.media_type === "video").length;
+
+      const countParts = [];
+      if (photoCount > 0 || videoCount === 0) countParts.push(`${photoCount} ${photoCount === 1 ? "photo" : "photos"}`);
+      if (videoCount > 0) countParts.push(`${videoCount} ${videoCount === 1 ? "video" : "videos"}`);
+      const pillCls = total > 0 ? "pill-ok" : (latestSyncState.state === "syncing" ? "pill-warn" : "pill-err");
+      $("gallery-count-pill").innerHTML = `<span class="pill ${pillCls}">${escapeHtml(countParts.join(" • "))}</span>`;
+
+      const sortLabels = {
+        newest: "Newest first",
+        oldest: "Oldest first",
+        shuffle: "Shuffle",
+        album: "Album order",
+      };
+      const sortLbl = sortLabels[meta.sort_order] || meta.sort_order || "";
+      const limitLbl = meta.max_photos === 0
+        ? "All items"
+        : meta.max_photos
+          ? `Recent ${meta.max_photos}`
+          : "";
+      const cachedLbl = typeof meta.cached_count === "number" && meta.cached_count !== total
+        ? `${total} of ${meta.cached_count} cached`
+        : "";
+      const vidHiddenLbl = meta.include_videos === false ? "Videos hidden" : "";
+      $("gallery-meta-sub").textContent = [meta.album, sortLbl, limitLbl, cachedLbl, vidHiddenLbl]
+        .filter(Boolean)
+        .join(" • ") || "Selected slideshow items";
+
+      $("gallery-shuffle-note").classList.toggle("hidden", meta.sort_order !== "shuffle" || total === 0);
+      $("gallery-toolbar").classList.toggle("hidden", total === 0);
+
+      const chipsRow = $("gallery-filter-chips");
+      if (videoCount > 0) {
+        chipsRow.classList.remove("hidden");
+        $("gfilter-all").textContent = `All (${total})`;
+        $("gfilter-image").textContent = `Photos (${photoCount})`;
+        $("gfilter-video").textContent = `Videos (${videoCount})`;
+      } else {
+        chipsRow.classList.add("hidden");
+        galleryFilterType = "all";
+      }
+      chipsRow.querySelectorAll(".day-chip").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.filter === galleryFilterType);
+      });
+
+      const q = gallerySearchQuery.trim().toLowerCase();
+      filteredGalleryItems = galleryItems.filter((item) => {
+        if (galleryFilterType === "image" && item.media_type === "video") return false;
+        if (galleryFilterType === "video" && item.media_type !== "video") return false;
+        if (!q) return true;
+        const hay = `${item.title || ""} ${item.filename || ""} ${fmtGalleryDate(item.taken_at)}`.toLowerCase();
+        return hay.includes(q);
+      });
+
+      const grid = $("gallery-grid");
+      const emptyBox = $("gallery-empty");
+
+      if (filteredGalleryItems.length === 0) {
+        grid.innerHTML = "";
+        emptyBox.classList.remove("hidden");
+        const titleEl = $("gallery-empty-title");
+        const subEl = $("gallery-empty-sub");
+        const actionsEl = $("gallery-empty-actions");
+        if (total > 0) {
+          titleEl.textContent = "No matching items";
+          subEl.textContent = "Try clearing your search or media filter.";
+          actionsEl.innerHTML = `<button class="btn btn-primary" type="button" onclick="clearGalleryFilters()">Clear Filter</button>`;
+        } else if (latestSyncState.state === "syncing") {
+          titleEl.textContent = "Syncing Album...";
+          subEl.textContent = latestSyncState.message || "Downloading photos and videos for your slideshow.";
+          actionsEl.innerHTML = `<button class="btn" type="button" onclick="loadGallery(false)">Refresh</button>`;
+        } else {
+          titleEl.textContent = "No photos selected yet";
+          subEl.textContent = "Configure a photo source or run Sync Now to populate your slideshow.";
+          actionsEl.innerHTML =
+            `<button class="btn btn-primary" type="button" onclick="triggerGallerySync()">Sync Now</button>` +
+            `<button class="btn" type="button" onclick="jumpToSetting('source')">Photo Source</button>`;
+        }
+        return;
+      }
+
+      emptyBox.classList.add("hidden");
+      grid.innerHTML = filteredGalleryItems.map((item, idx) => {
+        const isVideo = item.media_type === "video";
+        const isLive = Boolean(currentNowPlayingId && item.id === currentNowPlayingId);
+        const origIdx = galleryItems.indexOf(item);
+        const seqLabel = isLive ? "LIVE" : `#${origIdx >= 0 ? origIdx + 1 : idx + 1}`;
+        const title = item.title || item.filename || (isVideo ? "Video" : "Photo");
+        const mediaHtml = isVideo
+          ? `<video src="${escapeAttr(item.url)}#t=0.1" muted playsinline preload="metadata"></video>`
+          : `<img src="${escapeAttr(item.thumb_url || item.url)}" alt="${escapeAttr(title)}" loading="lazy" decoding="async" />`;
+        const videoBadge = isVideo ? `<span class="gallery-badge-tr">&#9654; VIDEO</span>` : "";
+        return (
+          `<button class="gallery-tile${isLive ? " is-live" : ""}" type="button" data-idx="${idx}" data-id="${escapeAttr(item.id)}" data-seq="#${origIdx >= 0 ? origIdx + 1 : idx + 1}">` +
+            mediaHtml +
+            `<span class="gallery-badge-tl">${seqLabel}</span>` +
+            videoBadge +
+            `<span class="gallery-scrim">${escapeHtml(title)}</span>` +
+          `</button>`
+        );
+      }).join("");
+    }
+
+    function updateGalleryLiveHighlight() {
+      const grid = $("gallery-grid");
+      if (!grid) return;
+      grid.querySelectorAll(".gallery-tile").forEach((tile) => {
+        const isLive = Boolean(currentNowPlayingId && tile.dataset.id === currentNowPlayingId);
+        tile.classList.toggle("is-live", isLive);
+        const badge = tile.querySelector(".gallery-badge-tl");
+        if (badge) {
+          badge.textContent = isLive ? "LIVE" : (tile.dataset.seq || "");
+        }
+      });
+      if (lightboxIndex >= 0) {
+        renderLightboxMeta();
+      }
+    }
+
+    function clearGalleryFilters() {
+      galleryFilterType = "all";
+      gallerySearchQuery = "";
+      $("gallery-search").value = "";
+      renderGallery();
+    }
+
+    async function triggerGallerySync() {
+      await apiFetch("/api/sync", { method: "POST" });
+      showToast("Sync queued");
+      setTimeout(async () => updateStatusUI(await (await apiFetch("/api/status")).json()), 500);
+    }
+
+    function renderLightboxMeta() {
+      const item = filteredGalleryItems[lightboxIndex];
+      if (!item) return;
+      const isVideo = item.media_type === "video";
+      const isLive = Boolean(currentNowPlayingId && item.id === currentNowPlayingId);
+      $("lb-title").textContent = item.title || item.filename || (isVideo ? "Video" : "Photo");
+      const pos = `${lightboxIndex + 1} of ${filteredGalleryItems.length}`;
+      const dateStr = fmtGalleryDate(item.taken_at);
+      const dims = !isVideo && item.width && item.height ? `${item.width} × ${item.height}` : "";
+      const kind = isVideo ? "Video" : "Photo";
+      const liveTag = isLive ? "Currently on Frame" : "";
+      $("lb-sub").textContent = [pos, kind, dateStr, dims, liveTag].filter(Boolean).join(" • ");
+    }
+
+    function renderLightboxItem() {
+      const item = filteredGalleryItems[lightboxIndex];
+      if (!item) return;
+      const imgEl = $("lb-img");
+      const vidEl = $("lb-video");
+      const isVideo = item.media_type === "video";
+
+      if (isVideo) {
+        imgEl.style.display = "none";
+        imgEl.removeAttribute("src");
+        vidEl.src = item.url;
+        vidEl.style.display = "block";
+      } else {
+        vidEl.pause();
+        vidEl.style.display = "none";
+        vidEl.removeAttribute("src");
+        imgEl.src = item.url;
+        imgEl.style.display = "block";
+      }
+
+      renderLightboxMeta();
+      const single = filteredGalleryItems.length <= 1;
+      $("btn-lb-prev").disabled = single;
+      $("btn-lb-next").disabled = single;
+    }
+
+    function openLightbox(idx) {
+      if (idx < 0 || idx >= filteredGalleryItems.length) return;
+      if (typeof closeAdminOSK === "function") closeAdminOSK();
+      lightboxIndex = idx;
+      renderLightboxItem();
+      $("gallery-lightbox").classList.add("visible");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeLightbox() {
+      lightboxIndex = -1;
+      const vidEl = $("lb-video");
+      vidEl.pause();
+      vidEl.removeAttribute("src");
+      vidEl.style.display = "none";
+      const imgEl = $("lb-img");
+      imgEl.removeAttribute("src");
+      imgEl.style.display = "none";
+      $("gallery-lightbox").classList.remove("visible");
+      document.body.style.overflow = "";
+    }
+
+    function stepLightbox(delta) {
+      if (filteredGalleryItems.length <= 1 || lightboxIndex < 0) return;
+      lightboxIndex = (lightboxIndex + delta + filteredGalleryItems.length) % filteredGalleryItems.length;
+      renderLightboxItem();
+    }
+
+    $("btn-gallery-refresh").addEventListener("click", () => {
+      loadGallery(false).then(() => showToast("Gallery refreshed")).catch(() => {});
+    });
+    $("gallery-search").addEventListener("input", (e) => {
+      gallerySearchQuery = e.target.value || "";
+      renderGallery();
+    });
+    $("gallery-filter-chips").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-filter]");
+      if (!btn) return;
+      galleryFilterType = btn.dataset.filter || "all";
+      renderGallery();
+    });
+    $("gallery-grid").addEventListener("click", (e) => {
+      const tile = e.target.closest(".gallery-tile");
+      if (!tile) return;
+      const idx = Number(tile.dataset.idx);
+      if (Number.isFinite(idx)) openLightbox(idx);
+    });
+    $("btn-lb-close").addEventListener("click", closeLightbox);
+    $("btn-lb-prev").addEventListener("click", () => stepLightbox(-1));
+    $("btn-lb-next").addEventListener("click", () => stepLightbox(1));
+    $("btn-lb-show").addEventListener("click", async () => {
+      const item = filteredGalleryItems[lightboxIndex];
+      if (!item) return;
+      const res = await sendDisplayCommand("jump", { item_id: item.id });
+      if (res.ok) {
+        showToast("Showing on display");
+      } else {
+        showToast("Could not update display");
+      }
+    });
+    $("lb-stage").addEventListener("click", (e) => {
+      if (e.target === $("lb-stage")) closeLightbox();
+    });
+
+    let lbTouchStartX = null;
+    let lbTouchStartY = null;
+    $("lb-stage").addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      lbTouchStartX = e.touches[0].clientX;
+      lbTouchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    $("lb-stage").addEventListener("touchend", (e) => {
+      if (lbTouchStartX === null || !e.changedTouches.length) return;
+      const dx = e.changedTouches[0].clientX - lbTouchStartX;
+      const dy = e.changedTouches[0].clientY - lbTouchStartY;
+      lbTouchStartX = null;
+      lbTouchStartY = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+        stepLightbox(dx < 0 ? 1 : -1);
+      }
+    }, { passive: true });
+
+    document.addEventListener("keydown", (e) => {
+      if (lightboxIndex >= 0) {
+        if (e.key === "Escape") closeLightbox();
+        else if (e.key === "ArrowLeft") stepLightbox(-1);
+        else if (e.key === "ArrowRight") stepLightbox(1);
+        return;
+      }
+      if (previewOpen && e.key === "Escape") {
+        closePreviewStudio();
+      }
+    });
 
     function connectWs() {
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
@@ -1792,6 +3971,28 @@
         const msg = JSON.parse(ev.data);
         if (msg.now_playing) {
           updateNowPlayingUI(msg.now_playing);
+        }
+        if (msg.display_info) {
+          applyDetectedDisplayInfo(msg.display_info);
+        }
+        if (msg.weather_data) {
+          if (msg.weather_data.snapshot) {
+            lastWeatherSnapshot = msg.weather_data.snapshot;
+          }
+          const resEl = $("w-test-result");
+          if (msg.weather_data.snapshot && $("w-enabled").checked) {
+            resEl.classList.remove("hidden");
+            renderWeatherTestPreview(resEl, msg.weather_data.snapshot);
+          } else if (msg.weather_data.last_error && $("w-enabled").checked) {
+            resEl.classList.remove("hidden");
+            resEl.textContent = "Last weather error: " + msg.weather_data.last_error;
+          }
+        }
+        if (msg.playlist || msg.type === "display_update") {
+          galleryStale = true;
+          if (activeTab === "gallery") {
+            loadGallery(true).catch(() => {});
+          }
         }
         if (msg.sync || msg.power || msg.type === "display_update") {
           const res = await apiFetch("/api/status?poll=1");
@@ -1848,6 +4049,9 @@
 
       $("sys-hw-summary").textContent =
         `${hw.model || "Unknown"}  •  ${hw.os || ""} (${hw.arch || ""})  •  Python ${hw.python || ""}`;
+      if (m.display) {
+        applyDetectedDisplayInfo(m.display);
+      }
       const touch = m.touch || {};
       $("sys-touch-summary").textContent = touch.detected
         ? `Touch Display: Connected (${(touch.devices || []).join(", ") || "Hardware Touch"})`

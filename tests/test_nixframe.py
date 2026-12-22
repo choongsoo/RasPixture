@@ -25,10 +25,12 @@ from nixframe.auth import (
 )
 from nixframe.cache import CachedPhotoInput, PhotoCache
 from nixframe.config import ConfigStore
+from nixframe.holidays import HolidayService, compute_offline_country_holidays, compute_religious_holidays
 from nixframe.power import is_schedule_active
 from nixframe.server import NixFrameApp, auth_middleware
 from nixframe.sync import NixplayClient, NixplaySource, _effective_target_size
-from nixframe.system_info import RingBufferLogHandler, SystemMonitor, detect_touch_display
+from nixframe.system_info import RingBufferLogHandler, SystemMonitor, build_display_info, detect_display_info, detect_touch_display
+from nixframe.weather import WeatherService, classify_us_aqi, map_metno_symbol, map_wmo_code
 
 
 def _make_jpeg(width: int, height: int, color: tuple[int, int, int] = (80, 140, 200)) -> bytes:
@@ -79,6 +81,74 @@ class ConfigTests(unittest.TestCase):
             store.update({"slideshow": {"orientation": "bogus"}})
             self.assertEqual(store.get()["slideshow"]["orientation"], "0")
             self.assertEqual(_effective_target_size(store.get()), (1920, 1080))
+
+            # Calendar & Weather sanitization and clamping
+            store.update(
+                {
+                    "calendar": {
+                        "enabled": True,
+                        "size_percent": 90,
+                        "landscape_position": "left",
+                        "portrait_position": "top",
+                        "week_start": "monday",
+                        "font_family": "editorial",
+                        "font_size": 200,
+                        "font_weight": "bold",
+                        "font_style": "italic",
+                        "text_color": "#ABCDEF",
+                        "accent_color": "not-a-color",
+                        "background_color": "#112233",
+                        "background_opacity": 10,
+                        "show_week_numbers": True,
+                        "panel_show_time": True,
+                        "panel_show_date": True,
+                        "holidays_enabled": True,
+                        "holiday_countries": ["us", "CA", "ZZ"],
+                        "holiday_religions": ["Christian", "jewish", "invalid"],
+                        "holiday_color": "#ff8800",
+                        "show_holiday_names": True,
+                    },
+                    "weather": {
+                        "enabled": True,
+                        "provider": "met-no",
+                        "location": "  Seattle, WA  ",
+                        "units": "metric",
+                        "refresh_interval_hours": 12,
+                        "show_forecast": True,
+                        "forecast_days": 14,
+                        "current_fields": {"air_quality": False, "wind": True},
+                        "forecast_fields": {"humidity": True, "air_quality": True},
+                    },
+                }
+            )
+            cw = store.get()
+            self.assertTrue(cw["calendar"]["enabled"])
+            self.assertEqual(cw["calendar"]["size_percent"], 50)
+            self.assertEqual(cw["calendar"]["landscape_position"], "left")
+            self.assertEqual(cw["calendar"]["portrait_position"], "top")
+            self.assertEqual(cw["calendar"]["week_start"], "monday")
+            self.assertEqual(cw["calendar"]["font_family"], "editorial")
+            self.assertEqual(cw["calendar"]["font_size"], 150)
+            self.assertEqual(cw["calendar"]["text_color"], "#abcdef")
+            self.assertEqual(cw["calendar"]["accent_color"], "#4f8cff")
+            self.assertEqual(cw["calendar"]["background_opacity"], 30)
+            self.assertTrue(cw["calendar"]["show_week_numbers"])
+            self.assertTrue(cw["calendar"]["panel_show_time"])
+            self.assertTrue(cw["calendar"]["panel_show_date"])
+            self.assertTrue(cw["calendar"]["holidays_enabled"])
+            self.assertEqual(cw["calendar"]["holiday_countries"], ["CA", "US"])
+            self.assertEqual(cw["calendar"]["holiday_religions"], ["christian", "jewish"])
+            self.assertEqual(cw["calendar"]["holiday_color"], "#ff8800")
+
+            self.assertTrue(cw["weather"]["enabled"])
+            self.assertEqual(cw["weather"]["provider"], "met-no")
+            self.assertEqual(cw["weather"]["location"], "Seattle, WA")
+            self.assertEqual(cw["weather"]["units"], "metric")
+            self.assertEqual(cw["weather"]["refresh_interval_hours"], 4)
+            self.assertEqual(cw["weather"]["forecast_days"], 7)
+            self.assertFalse(cw["weather"]["current_fields"]["air_quality"])
+            self.assertTrue(cw["weather"]["forecast_fields"]["humidity"])
+            self.assertTrue(cw["weather"]["forecast_fields"]["air_quality"])
 
 
 class CacheTests(unittest.TestCase):
@@ -131,6 +201,28 @@ class CacheTests(unittest.TestCase):
             without_videos = cache.get_playlist("demo", max_photos=5, sort_order="newest", include_videos=False)
             self.assertTrue(all(item["media_type"] != "video" for item in without_videos))
 
+            # Thumbnail generation, caching, invalidation, and cleanup
+            img_item = without_videos[0]
+            self.assertIsNotNone(img_item["thumb_url"])
+            self.assertIsNone(with_videos[0]["thumb_url"])
+            cached_name = Path(img_item["url"]).name
+            thumb_path = cache.get_thumbnail_path(cached_name, max_size=300)
+            self.assertIsNotNone(thumb_path)
+            assert thumb_path is not None
+            self.assertTrue(thumb_path.is_file())
+            with Image.open(thumb_path) as thumb_img:
+                self.assertLessEqual(thumb_img.width, 300)
+                self.assertLessEqual(thumb_img.height, 300)
+
+            # Video and missing files return None for thumbnails
+            video_name = Path(with_videos[0]["url"]).name
+            self.assertIsNone(cache.get_thumbnail_path(video_name))
+            self.assertIsNone(cache.get_thumbnail_path("does-not-exist.jpg"))
+
+            # Deleting photo via replace_source_set also removes its thumbnail
+            cache.replace_source_set("demo", set())
+            self.assertFalse(thumb_path.exists())
+
 
 class SystemMonitorTests(unittest.TestCase):
     def test_ring_buffer_logging_and_metrics_snapshot(self) -> None:
@@ -163,6 +255,39 @@ class SystemMonitorTests(unittest.TestCase):
             self.assertIn("usage_percent", snap["cpu"])
             self.assertGreater(snap["storage"]["total_bytes"], 0)
             self.assertEqual(snap["network"]["urls"], ["http://nixframe.local:8420"])
+            self.assertIn("display", snap)
+
+        # Display aspect ratio detection & reduction
+        r169 = build_display_info(1920, 1080, source="drm")
+        self.assertEqual(r169["ratio"], "16:9")
+        self.assertEqual(r169["orientation"], "landscape")
+        r43 = build_display_info(1024, 768, source="drm")
+        self.assertEqual(r43["ratio"], "4:3")
+        r1610_port = build_display_info(1200, 1920, source="display")
+        self.assertEqual(r1610_port["ratio"], "16:10")
+        self.assertEqual(r1610_port["orientation"], "portrait")
+        r_ultra = build_display_info(3440, 1440, source="display")
+        self.assertEqual(r_ultra["ratio"], "21:9")
+
+        # Linux DRM sysfs detection
+        with tempfile.TemporaryDirectory() as drm_tmp:
+            root = Path(drm_tmp)
+            disc = root / "card0-HDMI-A-1"
+            disc.mkdir()
+            (disc / "status").write_text("disconnected\n", encoding="utf-8")
+            (disc / "modes").write_text("1920x1080\n", encoding="utf-8")
+
+            conn = root / "card0-HDMI-A-2"
+            conn.mkdir()
+            (conn / "status").write_text("connected\n", encoding="utf-8")
+            (conn / "modes").write_text("1680x1050\n1280x720\n", encoding="utf-8")
+
+            det = detect_display_info(root)
+            self.assertTrue(det["detected"])
+            self.assertEqual(det["width"], 1680)
+            self.assertEqual(det["height"], 1050)
+            self.assertEqual(det["ratio"], "16:10")
+            self.assertEqual(det["source"], "drm")
 
 
 class NixplayClientTests(unittest.TestCase):
@@ -310,6 +435,259 @@ class PowerScheduleTests(unittest.TestCase):
         self.assertFalse(is_schedule_active(night_cfg, datetime(2026, 11, 27, 14, 0)))
 
 
+class WeatherServiceTests(unittest.TestCase):
+    def test_aqi_and_condition_mappers(self) -> None:
+        self.assertEqual(classify_us_aqi(25), ("Good", "good"))
+        self.assertEqual(classify_us_aqi(85), ("Moderate", "moderate"))
+        self.assertEqual(classify_us_aqi(130), ("Sensitive", "usg"))
+        self.assertEqual(classify_us_aqi(175), ("Unhealthy", "unhealthy"))
+        self.assertEqual(classify_us_aqi(250), ("Very Unhealthy", "very-unhealthy"))
+        self.assertEqual(classify_us_aqi(350), ("Hazardous", "hazardous"))
+
+        self.assertEqual(map_wmo_code(0, is_day=True), ("clear-day", "Clear"))
+        self.assertEqual(map_wmo_code(0, is_day=False), ("clear-night", "Clear"))
+        self.assertEqual(map_wmo_code(63, is_day=True)[0], "rain")
+        self.assertEqual(map_wmo_code(95, is_day=True)[0], "thunderstorm")
+        self.assertEqual(map_metno_symbol("partlycloudy_night"), ("partly-cloudy-night", "Partly Cloudy"))
+        self.assertEqual(map_metno_symbol("heavyrain"), ("rain", "Heavy Rain"))
+
+    def test_open_meteo_with_aqi_geocoding_and_cache(self) -> None:
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mock_session = MagicMock()
+            mock_session.headers = {}
+
+            def _fake_get(url, params=None, headers=None, timeout=15):
+                resp = MagicMock(status_code=200)
+                if "geocoding-api.open-meteo.com" in url:
+                    if params and params.get("name") == "Austin, TX":
+                        resp.json.return_value = {}
+                    else:
+                        resp.json.return_value = {
+                            "results": [
+                                {"name": "Austin", "admin1": "Minnesota", "country": "United States", "country_code": "US", "latitude": 43.66, "longitude": -92.97},
+                                {"name": "Austin", "admin1": "Texas", "country": "United States", "country_code": "US", "latitude": 30.27, "longitude": -97.74},
+                            ]
+                        }
+                elif "air-quality-api.open-meteo.com" in url:
+                    resp.json.return_value = {
+                        "current": {"us_aqi": 34},
+                        "hourly": {
+                            "time": ["2026-12-22T12:00", "2026-12-23T12:00", "2026-12-23T15:00", "2026-12-24T12:00"],
+                            "us_aqi": [34, 42, 61, 29],
+                        },
+                    }
+                elif "api.open-meteo.com" in url:
+                    resp.json.return_value = {
+                        "current": {
+                            "temperature_2m": 72.4,
+                            "relative_humidity_2m": 45,
+                            "weather_code": 2,
+                            "wind_speed_10m": 8.6,
+                            "is_day": 1,
+                        },
+                        "daily": {
+                            "time": ["2026-12-22", "2026-12-23", "2026-12-24"],
+                            "weather_code": [2, 61, 0],
+                            "temperature_2m_max": [76.2, 68.1, 71.0],
+                            "temperature_2m_min": [55.4, 51.0, 49.5],
+                            "wind_speed_10m_max": [11.2, 14.8, 7.1],
+                            "relative_humidity_2m_mean": [50, 82, 40],
+                        },
+                    }
+                return resp
+
+            mock_session.get.side_effect = _fake_get
+            cache_file = Path(tmp) / "weather_cache.json"
+            svc = WeatherService(cache_file, session=mock_session)
+            snap = svc.fetch(
+                {
+                    "provider": "open-meteo",
+                    "location": "Austin, TX",
+                    "units": "imperial",
+                    "forecast_days": 2,
+                    "current_fields": {"air_quality": True},
+                    "forecast_fields": {"air_quality": True},
+                },
+                save=True,
+            )
+
+            self.assertEqual(snap["location_name"], "Austin, Texas")
+            self.assertEqual(snap["current"]["temp"], 72)
+            self.assertEqual(snap["current"]["high"], 76)
+            self.assertEqual(snap["current"]["low"], 55)
+            self.assertEqual(snap["current"]["icon"], "partly-cloudy-day")
+            self.assertEqual(snap["current"]["aqi"], 34)
+            self.assertEqual(snap["current"]["aqi_category"], "Good")
+            self.assertEqual(len(snap["forecast"]), 2)
+            self.assertEqual(snap["forecast"][0]["date"], "2026-12-23")
+            self.assertEqual(snap["forecast"][0]["aqi"], 61)
+            self.assertEqual(snap["forecast"][0]["aqi_level"], "moderate")
+            self.assertTrue(cache_file.is_file())
+
+            # Reloading from disk preserves cached snapshot
+            svc2 = WeatherService(cache_file, session=mock_session)
+            self.assertIsNotNone(svc2.snapshot)
+            assert svc2.snapshot is not None
+            self.assertEqual(svc2.snapshot["location_name"], "Austin, Texas")
+
+    def test_met_no_nws_and_wttr_providers(self) -> None:
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            mock_session = MagicMock()
+            mock_session.headers = {}
+
+            def _fake_get(url, params=None, headers=None, timeout=15):
+                resp = MagicMock(status_code=200)
+                if "api.met.no" in url:
+                    resp.json.return_value = {
+                        "properties": {
+                            "timeseries": [
+                                {
+                                    "time": "2026-12-22T12:00:00Z",
+                                    "data": {
+                                        "instant": {"details": {"air_temperature": 10.0, "relative_humidity": 70.0, "wind_speed": 5.0}},
+                                        "next_1_hours": {"summary": {"symbol_code": "clearsky_day"}},
+                                    },
+                                },
+                                {
+                                    "time": "2026-12-23T12:00:00Z",
+                                    "data": {
+                                        "instant": {"details": {"air_temperature": 15.0, "relative_humidity": 80.0, "wind_speed": 6.0}},
+                                        "next_6_hours": {"summary": {"symbol_code": "rain"}},
+                                    },
+                                },
+                            ]
+                        }
+                    }
+                elif "api.weather.gov/points/" in url:
+                    resp.json.return_value = {
+                        "properties": {
+                            "forecast": "https://api.weather.gov/gridpoints/SEW/1,1/forecast",
+                            "forecastHourly": "https://api.weather.gov/gridpoints/SEW/1,1/forecast/hourly",
+                        }
+                    }
+                elif "forecast/hourly" in url:
+                    resp.json.return_value = {
+                        "properties": {
+                            "periods": [
+                                {"temperature": 50, "temperatureUnit": "F", "windSpeed": "10 mph", "relativeHumidity": {"value": 65}, "shortForecast": "Sunny", "isDaytime": True}
+                            ]
+                        }
+                    }
+                elif "gridpoints/SEW/1,1/forecast" in url:
+                    resp.json.return_value = {
+                        "properties": {
+                            "periods": [
+                                {"startTime": "2026-12-22T08:00:00-08:00", "temperature": 52, "temperatureUnit": "F", "windSpeed": "8 to 12 mph", "relativeHumidity": {"value": 60}, "shortForecast": "Sunny", "isDaytime": True},
+                                {"startTime": "2026-12-22T20:00:00-08:00", "temperature": 38, "temperatureUnit": "F", "windSpeed": "5 mph", "relativeHumidity": {"value": 80}, "shortForecast": "Clear", "isDaytime": False},
+                                {"startTime": "2026-12-23T08:00:00-08:00", "temperature": 48, "temperatureUnit": "F", "windSpeed": "15 mph", "relativeHumidity": {"value": 85}, "shortForecast": "Light Rain", "isDaytime": True},
+                            ]
+                        }
+                    }
+                elif "wttr.in" in url:
+                    resp.json.return_value = {
+                        "current_condition": [
+                            {"temp_F": "60", "temp_C": "16", "windspeedMiles": "7", "windspeedKmph": "11", "humidity": "55", "weatherDesc": [{"value": "Partly cloudy"}]}
+                        ],
+                        "weather": [
+                            {"date": "2026-12-22", "maxtempF": "64", "mintempF": "48", "maxtempC": "18", "mintempC": "9", "hourly": []},
+                            {"date": "2026-12-23", "maxtempF": "62", "mintempF": "46", "maxtempC": "17", "mintempC": "8", "hourly": [{"windspeedMiles": "9", "humidity": "60", "weatherDesc": [{"value": "Light rain"}]}]},
+                        ],
+                    }
+                return resp
+
+            mock_session.get.side_effect = _fake_get
+            svc = WeatherService(Path(tmp) / "w.json", session=mock_session)
+
+            # MET Norway (10C -> 50F)
+            met_snap = svc.fetch(
+                {"provider": "met-no", "location": "47.61, -122.33", "units": "imperial", "forecast_days": 3, "current_fields": {"air_quality": False}, "forecast_fields": {"air_quality": False}},
+                save=False,
+            )
+            self.assertEqual(met_snap["current"]["temp"], 50)
+            self.assertEqual(met_snap["current"]["icon"], "clear-day")
+            self.assertEqual(met_snap["forecast"][0]["icon"], "rain")
+
+            # NOAA / NWS (metric conversion: 50F -> 10C)
+            nws_snap = svc.fetch(
+                {"provider": "nws", "location": "47.61, -122.33", "units": "metric", "forecast_days": 3, "current_fields": {"air_quality": False}, "forecast_fields": {"air_quality": False}},
+                save=False,
+            )
+            self.assertEqual(nws_snap["current"]["temp"], 10)
+            self.assertEqual(nws_snap["forecast"][0]["icon"], "rain")
+
+            # wttr.in
+            wttr_snap = svc.fetch(
+                {"provider": "wttr", "location": "47.61, -122.33", "units": "imperial", "forecast_days": 3, "current_fields": {"air_quality": False}, "forecast_fields": {"air_quality": False}},
+                save=False,
+            )
+            self.assertEqual(wttr_snap["current"]["temp"], 60)
+            self.assertEqual(wttr_snap["forecast"][0]["high"], 62)
+
+
+class HolidayServiceTests(unittest.TestCase):
+    def test_countries_religions_dedup_and_nager_cache(self) -> None:
+        from unittest.mock import MagicMock
+
+        # Offline country holidays (2026)
+        us_2026 = compute_offline_country_holidays(2026, "US")
+        us_dates = {h["name"]: h["date"] for h in us_2026}
+        self.assertEqual(us_dates["Independence Day"], "2026-07-04")
+        self.assertEqual(us_dates["Thanksgiving Day"], "2026-11-26")
+        self.assertEqual(us_dates["Christmas Day"], "2026-12-25")
+
+        # Religious holidays across all 6 traditions
+        chr_2026 = {h["name"]: h["date"] for h in compute_religious_holidays(2026, "christian")}
+        self.assertEqual(chr_2026["Easter Sunday"], "2026-04-05")
+        self.assertEqual(chr_2026["Good Friday"], "2026-04-03")
+
+        jew_2026 = {h["name"]: h["date"] for h in compute_religious_holidays(2026, "jewish")}
+        self.assertIn("Passover (Pesach)", jew_2026)
+        self.assertIn("Rosh Hashanah", jew_2026)
+        self.assertIn("Yom Kippur", jew_2026)
+        self.assertIn("Hanukkah", jew_2026)
+
+        isl_2026 = {h["name"] for h in compute_religious_holidays(2026, "islamic")}
+        self.assertIn("Eid al-Fitr", isl_2026)
+        self.assertIn("Eid al-Adha", isl_2026)
+
+        hin_2026 = {h["name"]: h["date"] for h in compute_religious_holidays(2026, "hindu")}
+        self.assertEqual(hin_2026["Diwali"], "2026-11-08")
+
+        bud_2026 = {h["name"]: h["date"] for h in compute_religious_holidays(2026, "buddhist")}
+        self.assertEqual(bud_2026["Vesak (Buddha's Birthday)"], "2026-05-31")
+
+        lun_2026 = {h["name"]: h["date"] for h in compute_religious_holidays(2026, "lunar")}
+        self.assertEqual(lun_2026["Lunar New Year"], "2026-02-17")
+
+        # Multi-country + multi-religion merge deduplicates shared holidays (e.g. Christmas Day)
+        with tempfile.TemporaryDirectory() as tmp:
+            mock_session = MagicMock()
+            mock_session.get.return_value = MagicMock(
+                status_code=200,
+                json=lambda: [
+                    {"date": "2026-12-25", "name": "Christmas Day", "global": True},
+                    {"date": "2026-07-04", "name": "Independence Day", "global": True},
+                ],
+            )
+            svc = HolidayService(Path(tmp) / "holidays_cache.json", session=mock_session)
+            merged = svc.get_holidays(2026, countries=["US"], religions=["christian", "jewish"], allow_network=True)
+            xmas = [h for h in merged if h["date"] == "2026-12-25" and h["name"] == "Christmas Day"]
+            self.assertEqual(len(xmas), 1)
+            self.assertEqual(xmas[0]["kind"], "both")
+            self.assertIn("United States", xmas[0]["sources"])
+            self.assertIn("Christian", xmas[0]["sources"])
+
+            # Subsequent call hits disk cache without re-querying Nager.Date
+            self.assertEqual(mock_session.get.call_count, 1)
+            svc2 = HolidayService(Path(tmp) / "holidays_cache.json", session=mock_session)
+            svc2.get_holidays(2026, countries=["US"], religions=[], allow_network=True)
+            self.assertEqual(mock_session.get.call_count, 1)
+
+
 class FakeJsonReq:
     def __init__(self, payload: dict, cookies: dict | None = None, app=None, path: str = "/"):
         self._payload = payload
@@ -455,6 +833,14 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(updated_np["state"], "playing")
         self.assertEqual(self.nf.current_status()["now_playing"]["item"]["title"], "Beach Sunset")
 
+        # Live display resolution report updates effective_display_info & status
+        reported_di = self.nf._update_display_info({"width": 1600, "height": 1200})
+        self.assertIsNotNone(reported_di)
+        assert reported_di is not None
+        self.assertEqual(reported_di["ratio"], "4:3")
+        self.assertEqual(self.nf.current_status()["display_info"]["ratio"], "4:3")
+        self.assertEqual(self.nf.current_status()["display_info"]["width"], 1600)
+
         unauth_cmd = await auth_middleware(
             make_mocked_request("POST", "/api/display/command", app=self.app),
             self.nf.handle_display_command,
@@ -473,6 +859,210 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
             self.nf.handle_display_command,
         )
         self.assertEqual(bad_cmd.status, 400)
+
+        # Jump display command requires item_id and broadcasts item_id
+        jump_missing = await auth_middleware(
+            FakeJsonReq({"command": "jump"}, cookies={SESSION_COOKIE_NAME: cookie_val}, app=self.app, path="/api/display/command"),  # type: ignore[arg-type]
+            self.nf.handle_display_command,
+        )
+        self.assertEqual(jump_missing.status, 400)
+
+        jump_ok = await auth_middleware(
+            FakeJsonReq(
+                {"command": "jump", "item_id": "demo:0:sunset-ridge"},
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/display/command",
+            ),  # type: ignore[arg-type]
+            self.nf.handle_display_command,
+        )
+        self.assertEqual(jump_ok.status, 200)
+        self.assertEqual(json.loads(jump_ok.text)["item_id"], "demo:0:sunset-ridge")
+
+        # Gallery playlist API requires auth and returns selected items + metadata
+        unauth_pl = await auth_middleware(
+            make_mocked_request("GET", "/api/playlist", app=self.app),
+            self.nf.handle_get_playlist,
+        )
+        self.assertEqual(unauth_pl.status, 401)
+
+        pl_req = make_mocked_request(
+            "GET",
+            "/api/playlist",
+            headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+            app=self.app,
+        )
+        pl_res = await auth_middleware(pl_req, self.nf.handle_get_playlist)
+        self.assertEqual(pl_res.status, 200)
+        pl_data = json.loads(pl_res.text)
+        self.assertGreaterEqual(len(pl_data["items"]), 8)
+        self.assertEqual(pl_data["meta"]["source"], "demo")
+        self.assertEqual(pl_data["meta"]["total_selected"], len(pl_data["items"]))
+        self.assertEqual(pl_data["meta"]["photo_count"], len(pl_data["items"]))
+        self.assertEqual(pl_data["meta"]["video_count"], 0)
+        self.assertTrue(pl_data["items"][0]["thumb_url"].startswith("/photos/thumb/"))
+
+        # Thumbnail route serves resized JPEG for existing cached image and 404 for missing
+        first_filename = Path(pl_data["items"][0]["url"]).name
+        thumb_req = make_mocked_request(
+            "GET",
+            f"/photos/thumb/{first_filename}",
+            match_info={"filename": first_filename},
+            app=self.app,
+        )
+        thumb_res = await auth_middleware(thumb_req, self.nf.handle_photo_thumb)
+        self.assertEqual(thumb_res.status, 200)
+
+        from aiohttp import web
+
+        missing_thumb_req = make_mocked_request(
+            "GET",
+            "/photos/thumb/missing.jpg",
+            match_info={"filename": "missing.jpg"},
+            app=self.app,
+        )
+        with self.assertRaises(web.HTTPNotFound):
+            await auth_middleware(missing_thumb_req, self.nf.handle_photo_thumb)
+
+        # Weather endpoints require auth
+        unauth_w = await auth_middleware(
+            make_mocked_request("GET", "/api/weather", app=self.app),
+            self.nf.handle_get_weather,
+        )
+        self.assertEqual(unauth_w.status, 401)
+
+        # Refresh fails cleanly before calendar + weather are enabled
+        ref_disabled = await auth_middleware(
+            make_mocked_request(
+                "POST",
+                "/api/weather/refresh",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_refresh_weather,
+        )
+        self.assertEqual(ref_disabled.status, 400)
+
+        # Test weather endpoint & calendar/weather config persistence
+        from unittest.mock import patch
+
+        fake_snap = {
+            "provider": "open-meteo",
+            "provider_label": "Open-Meteo",
+            "location_query": "Seattle, WA",
+            "location_name": "Seattle, Washington",
+            "latitude": 47.61,
+            "longitude": -122.33,
+            "units": "imperial",
+            "temp_unit": "°F",
+            "wind_unit": "mph",
+            "fetched_at": "2026-12-22T12:00:00+00:00",
+            "current": {"temp": 48, "high": 52, "low": 40, "condition": "Rain", "icon": "rain", "wind_speed": 9, "humidity": 82, "aqi": 22, "aqi_category": "Good", "aqi_level": "good"},
+            "forecast": [{"date": "2026-12-23", "high": 50, "low": 39, "condition": "Cloudy", "icon": "cloudy", "wind_speed": 8, "humidity": 78, "aqi": 25, "aqi_category": "Good", "aqi_level": "good"}],
+        }
+        with patch.object(self.nf.weather, "fetch", return_value=fake_snap):
+            test_w_res = await auth_middleware(
+                FakeJsonReq(
+                    {"provider": "open-meteo", "location": "Seattle, WA", "units": "imperial", "forecast_days": 5},
+                    cookies={SESSION_COOKIE_NAME: cookie_val},
+                    app=self.app,
+                    path="/api/weather/test",
+                ),  # type: ignore[arg-type]
+                self.nf.handle_test_weather,
+            )
+            self.assertEqual(test_w_res.status, 200)
+            self.assertEqual(json.loads(test_w_res.text)["snapshot"]["location_name"], "Seattle, Washington")
+
+            cw_put = await auth_middleware(
+                FakeJsonReq(
+                    {
+                        "calendar": {"enabled": True, "size_percent": 32, "landscape_position": "left", "week_start": "monday"},
+                        "weather": {"enabled": True, "location": "Seattle, WA", "refresh_interval_hours": 2, "forecast_days": 5},
+                    },
+                    cookies={SESSION_COOKIE_NAME: cookie_val},
+                    app=self.app,
+                    path="/api/config",
+                ),  # type: ignore[arg-type]
+                self.nf.handle_put_config,
+            )
+            self.assertEqual(cw_put.status, 200)
+            disp_after = self.nf.display_state_payload()
+            self.assertTrue(disp_after["calendar"]["enabled"])
+            self.assertEqual(disp_after["calendar"]["size_percent"], 32)
+            self.assertEqual(disp_after["calendar"]["landscape_position"], "left")
+            self.assertTrue(disp_after["weather_config"]["enabled"])
+            self.assertEqual(disp_after["weather_config"]["refresh_interval_hours"], 2)
+
+            def _fetch_and_store(w_cfg, save=True):
+                if save:
+                    self.nf.weather.snapshot = fake_snap
+                    self.nf.weather.last_error = None
+                return fake_snap
+
+            with patch.object(self.nf.weather, "fetch", side_effect=_fetch_and_store):
+                # Weather works independently even when calendar is disabled
+                w_only_put = await auth_middleware(
+                    FakeJsonReq(
+                        {
+                            "calendar": {
+                                "enabled": False,
+                                "panel_show_time": True,
+                                "panel_show_date": True,
+                                "holidays_enabled": True,
+                                "holiday_countries": ["US", "CA"],
+                                "holiday_religions": ["christian", "jewish"],
+                            },
+                            "weather": {"enabled": True, "location": "Seattle, WA"},
+                        },
+                        cookies={SESSION_COOKIE_NAME: cookie_val},
+                        app=self.app,
+                        path="/api/config",
+                    ),  # type: ignore[arg-type]
+                    self.nf.handle_put_config,
+                )
+                self.assertEqual(w_only_put.status, 200)
+
+                ref_ok = await auth_middleware(
+                    make_mocked_request(
+                        "POST",
+                        "/api/weather/refresh",
+                        headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                        app=self.app,
+                    ),
+                    self.nf.handle_refresh_weather,
+                )
+                self.assertEqual(ref_ok.status, 200)
+                self.assertTrue(json.loads(ref_ok.text)["ok"])
+                disp_state = self.nf.display_state_payload()
+                self.assertFalse(disp_state["calendar"]["enabled"])
+                self.assertTrue(disp_state["calendar"]["panel_show_time"])
+                self.assertTrue(disp_state["weather_config"]["enabled"])
+                self.assertEqual(disp_state["weather_data"]["snapshot"]["current"]["temp"], 48)
+                self.assertGreater(len(disp_state["holidays"]), 5)
+
+        # Holidays endpoint requires auth and supports custom countries/religions query
+        unauth_hol = await auth_middleware(
+            make_mocked_request("GET", "/api/holidays?offline=1", app=self.app),
+            self.nf.handle_get_holidays,
+        )
+        self.assertEqual(unauth_hol.status, 401)
+
+        hol_res = await auth_middleware(
+            make_mocked_request(
+                "GET",
+                "/api/holidays?year=2026&countries=US,JP&religions=hindu,lunar&offline=1",
+                headers={"Cookie": f"{SESSION_COOKIE_NAME}={cookie_val}"},
+                app=self.app,
+            ),
+            self.nf.handle_get_holidays,
+        )
+        self.assertEqual(hol_res.status, 200)
+        hol_data = json.loads(hol_res.text)
+        hol_names = {h["name"] for h in hol_data["holidays"]}
+        self.assertIn("Independence Day", hol_names)
+        self.assertIn("Culture Day", hol_names)
+        self.assertIn("Diwali", hol_names)
+        self.assertIn("Lunar New Year", hol_names)
 
     async def test_sync_progress_cb_and_album_switch(self):
         from unittest.mock import AsyncMock, patch

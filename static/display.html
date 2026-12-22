@@ -25,21 +25,44 @@
       transform: translate(-50%, -50%);
       overflow: hidden;
       background: #000;
+      display: flex;
+      flex-direction: row;
     }
     #display-root.orient-90 {
       width: 100vh;
       height: 100vw;
       transform: translate(-50%, -50%) rotate(90deg);
+      flex-direction: column;
     }
     #display-root.orient-180 {
       width: 100vw;
       height: 100vh;
       transform: translate(-50%, -50%) rotate(180deg);
+      flex-direction: row;
     }
     #display-root.orient-270 {
       width: 100vh;
       height: 100vw;
       transform: translate(-50%, -50%) rotate(270deg);
+      flex-direction: column;
+    }
+    /* Upright portrait layout for Web UI draft preview iframe */
+    #display-root.preview-portrait {
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%);
+      flex-direction: column;
+    }
+
+    #stage-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      order: 1;
     }
 
     #stage {
@@ -49,6 +72,580 @@
       overflow: hidden;
       perspective: 1400px;
       background: #000;
+    }
+
+    /* Calendar & Weather Shared Side / Top-Bottom Panel */
+    #cal-weather-panel {
+      display: none;
+      flex-shrink: 0;
+      overflow: hidden;
+      box-sizing: border-box;
+      position: relative;
+      z-index: 12;
+      color: var(--cal-text, #f0f4fa);
+      background: var(--cal-bg, rgba(14, 19, 28, 0.95));
+      font-family: var(--cal-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      font-weight: var(--cal-weight, 400);
+      font-style: var(--cal-style, normal);
+      font-size: calc(clamp(11px, 1.2vw, 17px) * var(--cal-scale, 1));
+      padding: clamp(12px, 1.8vw, 24px);
+      gap: clamp(10px, 1.5vw, 20px);
+    }
+    #display-root.cal-enabled #cal-weather-panel {
+      display: flex;
+      flex-direction: column;
+      width: var(--cal-size, 30%);
+      height: 100%;
+    }
+    #display-root.cal-enabled.cal-land-left #cal-weather-panel {
+      order: 0;
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #display-root.cal-enabled.cal-land-right #cal-weather-panel {
+      order: 2;
+      border-left: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Portrait overrides: panel occupies top or bottom band */
+    #display-root.orient-90.cal-enabled #cal-weather-panel,
+    #display-root.orient-270.cal-enabled #cal-weather-panel,
+    #display-root.preview-portrait.cal-enabled #cal-weather-panel {
+      width: 100%;
+      height: var(--cal-size, 30%);
+      flex-direction: row;
+      align-items: stretch;
+      font-size: calc(clamp(10px, 1.35vh, 16px) * var(--cal-scale, 1));
+      padding: clamp(10px, 1.4vh, 18px) clamp(14px, 2vw, 24px);
+      gap: clamp(12px, 1.8vw, 22px);
+      border-left: none;
+      border-right: none;
+    }
+    #display-root.orient-90.cal-enabled.cal-port-top #cal-weather-panel,
+    #display-root.orient-270.cal-enabled.cal-port-top #cal-weather-panel,
+    #display-root.preview-portrait.cal-enabled.cal-port-top #cal-weather-panel {
+      order: 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    #display-root.orient-90.cal-enabled.cal-port-bottom #cal-weather-panel,
+    #display-root.orient-270.cal-enabled.cal-port-bottom #cal-weather-panel,
+    #display-root.preview-portrait.cal-enabled.cal-port-bottom #cal-weather-panel {
+      order: 2;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    /* Panel Date/Time Element (available whenever Calendar or Weather is active) */
+    .cw-dt-section {
+      display: none;
+      flex-direction: column;
+      flex-shrink: 0;
+      gap: 0.16em;
+      min-width: 0;
+      overflow: hidden;
+      font-size: calc(1em * var(--dt-fit-scale, 1));
+    }
+    #display-root.cw-has-dt .cw-dt-section {
+      display: flex;
+    }
+    #display-root.orient-90.cw-has-dt .cw-dt-section,
+    #display-root.orient-270.cw-has-dt .cw-dt-section,
+    #display-root.preview-portrait.cw-has-dt .cw-dt-section {
+      flex: 0.72;
+      justify-content: center;
+    }
+    .cw-dt-time {
+      font-size: 2.35em;
+      font-weight: 700;
+      line-height: 1.02;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .cw-dt-date {
+      font-size: 0.96em;
+      opacity: 0.8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cw-cal-section {
+      display: none;
+      flex-direction: column;
+      flex-shrink: 0;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      font-size: calc(1em * var(--cal-fit-scale, 1));
+    }
+    #display-root.cw-has-cal .cw-cal-section {
+      display: flex;
+    }
+    #display-root.cal-enabled.cw-has-cal.cw-has-weather:not(.orient-90):not(.orient-270):not(.preview-portrait) .cw-cal-section {
+      max-height: 44%;
+    }
+    #display-root.cal-enabled.cw-has-cal:not(.cw-has-weather) .cw-cal-section {
+      flex: 1;
+      justify-content: center;
+    }
+    #display-root.orient-90.cal-enabled.cw-has-cal.cw-has-weather .cw-cal-section,
+    #display-root.orient-270.cal-enabled.cw-has-cal.cw-has-weather .cw-cal-section,
+    #display-root.preview-portrait.cal-enabled.cw-has-cal.cw-has-weather .cw-cal-section {
+      flex: 1.0;
+      justify-content: center;
+    }
+    #display-root.orient-90.cal-enabled.cw-has-cal:not(.cw-has-weather) .cw-cal-section,
+    #display-root.orient-270.cal-enabled.cw-has-cal:not(.cw-has-weather) .cw-cal-section,
+    #display-root.preview-portrait.cal-enabled.cw-has-cal:not(.cw-has-weather) .cw-cal-section {
+      flex: 1;
+      max-width: 560px;
+      margin: 0 auto;
+      justify-content: center;
+    }
+
+    .cw-month-head {
+      display: flex;
+      align-items: baseline;
+      margin-bottom: 0.55em;
+      flex-shrink: 0;
+    }
+    .cw-month-title {
+      font-size: 1.45em;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      line-height: 1.1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cw-cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.22em 0.18em;
+      align-items: center;
+      text-align: center;
+    }
+    .cw-cal-grid.with-weeks {
+      grid-template-columns: 0.85fr repeat(7, minmax(0, 1fr));
+    }
+    .cw-dow {
+      font-size: 0.72em;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.6;
+      padding-bottom: 0.35em;
+      font-weight: 600;
+    }
+    .cw-wk {
+      font-size: 0.66em;
+      opacity: 0.42;
+      font-variant-numeric: tabular-nums;
+    }
+    .cw-day {
+      font-size: 0.92em;
+      line-height: 1;
+      padding: 0.42em 0.1em;
+      border-radius: 0.55em;
+      font-variant-numeric: tabular-nums;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .cw-day.adjacent {
+      opacity: 0.28;
+    }
+    .cw-day.weekend:not(.today):not(.adjacent) {
+      opacity: 0.76;
+    }
+    .cw-day.holiday:not(.today) {
+      background: var(--cal-holiday-bg, rgba(245, 158, 11, 0.22));
+      color: var(--cal-holiday, #f59e0b);
+      font-weight: 700;
+      box-shadow: inset 0 0 0 1px var(--cal-holiday-ring, rgba(245, 158, 11, 0.5));
+    }
+    .cw-day.today {
+      background: var(--cal-accent, #4f8cff);
+      color: #ffffff;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    .cw-hol-dot {
+      width: 0.32em;
+      height: 0.32em;
+      border-radius: 50%;
+      background: var(--cal-holiday, #f59e0b);
+      margin-top: 0.16em;
+    }
+    .cw-day.today .cw-hol-dot {
+      background: #ffffff;
+    }
+    .cw-holiday-list {
+      margin-top: 0.5em;
+      display: flex;
+      flex-direction: column;
+      gap: 0.18em;
+      font-size: 0.74em;
+      min-width: 0;
+    }
+    .cw-holiday-item {
+      display: flex;
+      align-items: baseline;
+      gap: 0.42em;
+      min-width: 0;
+    }
+    .cw-holiday-item-dot {
+      width: 0.45em;
+      height: 0.45em;
+      border-radius: 50%;
+      background: var(--cal-holiday, #f59e0b);
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .cw-holiday-date {
+      font-weight: 700;
+      color: var(--cal-holiday, #f59e0b);
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .cw-holiday-name {
+      opacity: 0.88;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+
+    .cw-divider {
+      height: 1px;
+      width: 100%;
+      background: currentColor;
+      opacity: 0.14;
+      flex-shrink: 0;
+    }
+    #display-root.orient-90.cal-enabled .cw-divider,
+    #display-root.orient-270.cal-enabled .cw-divider,
+    #display-root.preview-portrait.cal-enabled .cw-divider {
+      width: 1px;
+      height: auto;
+    }
+
+    .cw-weather-section {
+      display: none;
+      flex-direction: column;
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      gap: 0.55em;
+      overflow: hidden;
+    }
+    #display-root.cw-has-weather .cw-weather-section {
+      display: flex;
+    }
+    #display-root.orient-90.cal-enabled.cw-has-weather .cw-weather-section,
+    #display-root.orient-270.cal-enabled.cw-has-weather .cw-weather-section,
+    #display-root.preview-portrait.cal-enabled.cw-has-weather .cw-weather-section {
+      flex: 1.4;
+    }
+    .cw-weather-section.cw-weather-row {
+      flex-direction: row;
+      align-items: stretch;
+      gap: 0.75em;
+    }
+
+    /* Frameless Today & Forecast layout blocks (no nested card boxes) */
+    .cw-today-block {
+      flex: 0 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.48em;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      font-size: calc(1em * var(--today-auto-scale, 1));
+    }
+    .cw-weather-section.cw-has-forecast:not(.cw-weather-row) .cw-today-block {
+      max-height: 54%;
+    }
+    .cw-weather-section:not(.cw-has-forecast) .cw-today-block {
+      flex: 1;
+      justify-content: center;
+    }
+    .cw-weather-section.cw-weather-row .cw-today-block {
+      flex: 1;
+      justify-content: center;
+    }
+    .cw-sub-divider {
+      height: 1px;
+      width: 100%;
+      background: currentColor;
+      opacity: 0.12;
+      flex-shrink: 0;
+    }
+    .cw-weather-section.cw-weather-row .cw-sub-divider {
+      width: 1px;
+      height: auto;
+    }
+    .cw-forecast-block {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42em;
+      min-width: 0;
+      min-height: 0;
+      overflow: hidden;
+      font-size: calc(1em * var(--fc-auto-scale, 1));
+    }
+    .cw-weather-section.cw-weather-row .cw-forecast-block {
+      flex: 1.15;
+    }
+
+    .cw-w-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    .cw-w-loc {
+      font-size: 0.98em;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .cw-w-updated {
+      font-size: 0.68em;
+      opacity: 0.56;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cw-fc-title {
+      font-size: 0.74em;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.66;
+    }
+
+    .cw-w-cur-main {
+      display: flex;
+      align-items: center;
+      gap: 0.65em;
+      min-width: 0;
+      flex-shrink: 0;
+    }
+    .cw-w-icon-lg {
+      width: 3.2em;
+      height: 3.2em;
+      flex-shrink: 0;
+    }
+    .cw-w-icon-sm {
+      width: 1.65em;
+      height: 1.65em;
+      flex-shrink: 0;
+    }
+    .cw-w-temp-block {
+      min-width: 0;
+      flex: 1;
+    }
+    .cw-w-temp-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6em;
+      min-width: 0;
+    }
+    .cw-w-temp {
+      font-size: 2.3em;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .cw-w-hl {
+      display: flex;
+      flex-direction: column;
+      gap: 0.14em;
+      font-size: 0.82em;
+      line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cw-w-hl.inline-hl {
+      flex-direction: row;
+      gap: 0.6em;
+      font-size: 1.05em;
+    }
+    .cw-hl-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.25em;
+      font-weight: 600;
+    }
+    .cw-hl-lbl {
+      opacity: 0.62;
+      font-size: 0.86em;
+      font-weight: 700;
+    }
+    .cw-w-cond {
+      font-size: 0.9em;
+      opacity: 0.86;
+      margin-top: 0.18em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Today's Details: One Row at a Time with Larger Metric SVG Icons */
+    .cw-today-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0.28em;
+      padding-bottom: 0.12em;
+      min-width: 0;
+    }
+    .cw-detail-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.55em;
+      padding: 0.22em 0.14em;
+      min-width: 0;
+    }
+    .cw-detail-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.52em;
+      min-width: 0;
+    }
+    .cw-metric-icon {
+      width: 1.45em;
+      height: 1.45em;
+      flex-shrink: 0;
+      display: block;
+      overflow: visible;
+    }
+    .cw-fc-metric-icon {
+      width: 1.05em;
+      height: 1.05em;
+      flex-shrink: 0;
+      display: block;
+      overflow: visible;
+      opacity: 0.85;
+    }
+    .cw-detail-label {
+      font-size: 0.84em;
+      opacity: 0.78;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cw-detail-val {
+      font-size: 0.9em;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35em;
+      flex-shrink: 0;
+    }
+
+    .cw-aqi-dot {
+      width: 0.58em;
+      height: 0.58em;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .aqi-good { background: #30d158; }
+    .aqi-moderate { background: #ffd60a; }
+    .aqi-usg { background: #ff9f0a; }
+    .aqi-unhealthy { background: #ff453a; }
+    .aqi-very-unhealthy { background: #bf5af2; }
+    .aqi-hazardous { background: #b91c1c; }
+    .cw-aqi-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32em;
+      padding: 0.12em 0.46em;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Forecast Element: Autoscaled Rows */
+    .cw-forecast-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.24em;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .cw-fc-row {
+      display: flex;
+      align-items: center;
+      gap: 0.48em;
+      padding: 0.2em 0.12em;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      font-size: 0.84em;
+      flex: 1 1 0;
+      max-height: 3.3em;
+      min-width: 0;
+      min-height: 0;
+    }
+    .cw-fc-row:last-child {
+      border-bottom: none;
+    }
+    .cw-fc-day {
+      width: 2.75em;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .cw-fc-cond {
+      flex: 1 1 auto;
+      min-width: 0;
+      opacity: 0.84;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cw-fc-extras {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      margin-left: auto;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .cw-fc-metric {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22em;
+      opacity: 0.82;
+      font-size: 0.9em;
+      white-space: nowrap;
+    }
+    .cw-fc-temps {
+      font-weight: 700;
+      white-space: nowrap;
+      min-width: 3.9em;
+      text-align: right;
+    }
+    .cw-fc-temps .lo {
+      opacity: 0.62;
+      font-weight: 400;
+    }
+    .cw-w-placeholder {
+      font-size: 0.84em;
+      opacity: 0.68;
+      padding: 0.5em 0;
+      line-height: 1.4;
     }
 
     .slide {
@@ -565,6 +1162,7 @@
 </head>
 <body>
   <div id="display-root" class="orient-0">
+  <div id="stage-wrap">
   <div id="stage" class="fit-blur-fill">
     <div id="slide-a" class="slide">
       <div class="slide-bg"></div>
@@ -596,6 +1194,24 @@
       <div class="empty-foot" id="empty-urls"></div>
     </div>
   </div>
+  </div>
+
+  <aside id="cal-weather-panel" aria-label="Calendar and Weather">
+    <div class="cw-dt-section" id="cw-dt-section">
+      <div class="cw-dt-time" id="cw-dt-time"></div>
+      <div class="cw-dt-date" id="cw-dt-date"></div>
+    </div>
+    <div class="cw-divider" id="cw-divider-dt" style="display:none;"></div>
+    <div class="cw-cal-section" id="cw-cal-section">
+      <div class="cw-month-head">
+        <div class="cw-month-title" id="cw-month-title"></div>
+      </div>
+      <div class="cw-cal-grid" id="cw-cal-grid"></div>
+      <div class="cw-holiday-list" id="cw-holiday-list" style="display:none;"></div>
+    </div>
+    <div class="cw-divider" id="cw-divider" style="display:none;"></div>
+    <div class="cw-weather-section" id="cw-weather-section"></div>
+  </aside>
 
   <div id="setup-screen">
     <div class="setup-box">
@@ -706,6 +1322,17 @@
     const rebootActionsEl = document.getElementById("reboot-modal-actions");
     const sleepEl = document.getElementById("sleep-overlay");
     const sleepWakeEl = document.getElementById("sleep-wake-card");
+    const calPanelEl = document.getElementById("cal-weather-panel");
+    const cwDtSectionEl = document.getElementById("cw-dt-section");
+    const cwDtTimeEl = document.getElementById("cw-dt-time");
+    const cwDtDateEl = document.getElementById("cw-dt-date");
+    const cwDividerDtEl = document.getElementById("cw-divider-dt");
+    const cwCalSectionEl = document.getElementById("cw-cal-section");
+    const cwMonthTitleEl = document.getElementById("cw-month-title");
+    const cwCalGridEl = document.getElementById("cw-cal-grid");
+    const cwHolidayListEl = document.getElementById("cw-holiday-list");
+    const cwDividerEl = document.getElementById("cw-divider");
+    const cwWeatherEl = document.getElementById("cw-weather-section");
 
     let activeSlot = 0;
     let playlist = [];
@@ -714,7 +1341,11 @@
     let isAwake = true;
     const urlParams = new URLSearchParams(location.search);
     const isPreviewMode = urlParams.get("preview") === "1";
+    const isDraftPreview = urlParams.get("draft") === "1";
     const forceTouch = urlParams.get("touch") === "1";
+    let draftOrientationOverride = null; // null | "landscape" | "portrait"
+    let hasDraftOverride = false;
+    let draftWeatherOverride = null;
     let hardwareTouch = false;
     let touchEnabled = forceTouch;
     let touchPaused = false;
@@ -740,6 +1371,783 @@
       include_videos: true,
       video_volume: 50,
     };
+    let calendarCfg = {
+      enabled: false,
+      size_percent: 30,
+      landscape_position: "right",
+      portrait_position: "bottom",
+      week_start: "sunday",
+      font_family: "sans",
+      font_size: 100,
+      font_weight: "normal",
+      font_style: "normal",
+      text_color: "#f0f4fa",
+      accent_color: "#4f8cff",
+      background_color: "#0e131c",
+      background_opacity: 95,
+      show_week_numbers: false,
+      show_adjacent_days: true,
+      highlight_weekends: true,
+      panel_show_time: false,
+      panel_show_date: false,
+      holidays_enabled: false,
+      holiday_countries: ["US"],
+      holiday_religions: [],
+      holiday_color: "#f59e0b",
+      show_holiday_names: true,
+    };
+    let holidaysList = [];
+    let weatherCfg = {
+      enabled: false,
+      provider: "open-meteo",
+      location: "",
+      units: "imperial",
+      refresh_interval_hours: 1,
+      show_forecast: true,
+      forecast_days: 5,
+      current_fields: {
+        icon: true,
+        condition: true,
+        current_temp: true,
+        high_low: true,
+        wind: true,
+        humidity: true,
+        air_quality: true,
+      },
+      forecast_fields: {
+        icon: true,
+        condition: false,
+        high_low: true,
+        wind: false,
+        humidity: false,
+        air_quality: false,
+      },
+    };
+    let weatherData = { snapshot: null, last_error: null };
+    let lastCalendarDayKey = "";
+
+    const CAL_FONT_STACKS = {
+      sans: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      serif: 'Georgia, "Times New Roman", "Liberation Serif", serif',
+      editorial: '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif',
+      rounded: '"SF Pro Rounded", "Nunito", "Quicksand", ui-rounded, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      mono: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+    };
+    const CAL_WEIGHT_MAP = { light: 300, normal: 400, semibold: 600, bold: 700 };
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function hexToRgba(hex, opacityPct) {
+      const m = /^#([0-9a-f]{6})$/i.exec(String(hex || "").trim());
+      const a = Math.max(0.3, Math.min(1, Number(opacityPct ?? 95) / 100));
+      if (!m) return `rgba(14, 19, 28, ${a})`;
+      const n = parseInt(m[1], 16);
+      const r = (n >> 16) & 255;
+      const g = (n >> 8) & 255;
+      const b = n & 255;
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+
+    function weatherIconSvg(iconKey, cls = "cw-w-icon-lg") {
+      const k = String(iconKey || "partly-cloudy-day");
+      const wrap = (inner) => `<svg class="${cls}" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+      if (k === "clear-day") {
+        return wrap(
+          '<circle cx="24" cy="24" r="9.5" fill="#fbbf24"/>' +
+          '<g stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round">' +
+          '<line x1="24" y1="5" x2="24" y2="10"/><line x1="24" y1="38" x2="24" y2="43"/>' +
+          '<line x1="5" y1="24" x2="10" y2="24"/><line x1="38" y1="24" x2="43" y2="24"/>' +
+          '<line x1="10.6" y1="10.6" x2="14.2" y2="14.2"/><line x1="33.8" y1="33.8" x2="37.4" y2="37.4"/>' +
+          '<line x1="37.4" y1="10.6" x2="33.8" y2="14.2"/><line x1="14.2" y1="33.8" x2="10.6" y2="37.4"/>' +
+          '</g>'
+        );
+      }
+      if (k === "clear-night") {
+        return wrap(
+          '<path d="M31.5 29.8A11.5 11.5 0 0 1 18.2 12a11.5 11.5 0 1 0 17.8 14.3 11.4 11.4 0 0 1-4.5 3.5Z" fill="#fde68a"/>' +
+          '<circle cx="34" cy="13" r="1.7" fill="#fef3c7"/><circle cx="38" cy="19" r="1.2" fill="#fef3c7"/>'
+        );
+      }
+      if (k === "partly-cloudy-day") {
+        return wrap(
+          '<circle cx="19" cy="18" r="7.5" fill="#fbbf24"/>' +
+          '<g stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round">' +
+          '<line x1="19" y1="5.5" x2="19" y2="8.5"/><line x1="6.5" y1="18" x2="9.5" y2="18"/>' +
+          '<line x1="10.2" y1="9.2" x2="12.3" y2="11.3"/><line x1="27.8" y1="9.2" x2="25.7" y2="11.3"/>' +
+          '</g>' +
+          '<path d="M16 35h19a7 7 0 0 0 1-13.9A9.5 9.5 0 0 0 17.5 19a6.5 6.5 0 0 0-1.5 16Z" fill="#e2e8f0"/>'
+        );
+      }
+      if (k === "partly-cloudy-night") {
+        return wrap(
+          '<path d="M23 19a7.8 7.8 0 0 1-8.8-10.4A7.8 7.8 0 1 0 25.4 19.8 7.8 7.8 0 0 1 23 19Z" fill="#fde68a"/>' +
+          '<path d="M16 36h19a7 7 0 0 0 1-13.9A9.5 9.5 0 0 0 17.5 20a6.5 6.5 0 0 0-1.5 16Z" fill="#cbd5e1"/>'
+        );
+      }
+      if (k === "cloudy") {
+        return wrap(
+          '<path d="M15 28h20a6.5 6.5 0 0 0 1-12.9A8.5 8.5 0 0 0 19.6 13a6 6 0 0 0-4.6 15Z" fill="#94a3b8"/>' +
+          '<path d="M12 35h22a7 7 0 0 0 1-13.9A9.5 9.5 0 0 0 16.5 19a6.5 6.5 0 0 0-4.5 16Z" fill="#e2e8f0"/>'
+        );
+      }
+      if (k === "fog") {
+        return wrap(
+          '<path d="M12 27h24a6.2 6.2 0 0 0 .8-12.3A8.5 8.5 0 0 0 20 12.5a6 6 0 0 0-8 14.5Z" fill="#cbd5e1"/>' +
+          '<g stroke="#94a3b8" stroke-width="2.6" stroke-linecap="round">' +
+          '<line x1="10" y1="32" x2="38" y2="32"/><line x1="14" y1="37" x2="34" y2="37"/>' +
+          '</g>'
+        );
+      }
+      if (k === "drizzle") {
+        return wrap(
+          '<path d="M12 28h24a6.5 6.5 0 0 0 .9-12.9A8.8 8.8 0 0 0 19.5 12.5a6.2 6.2 0 0 0-7.5 15.5Z" fill="#cbd5e1"/>' +
+          '<g stroke="#60a5fa" stroke-width="2.4" stroke-linecap="round">' +
+          '<line x1="17" y1="33" x2="15.5" y2="37"/><line x1="24" y1="33" x2="22.5" y2="37"/><line x1="31" y1="33" x2="29.5" y2="37"/>' +
+          '</g>'
+        );
+      }
+      if (k === "rain") {
+        return wrap(
+          '<path d="M12 27h24a6.5 6.5 0 0 0 .9-12.9A8.8 8.8 0 0 0 19.5 11.5a6.2 6.2 0 0 0-7.5 15.5Z" fill="#94a3b8"/>' +
+          '<g stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round">' +
+          '<line x1="16" y1="31" x2="13" y2="39"/><line x1="24" y1="31" x2="21" y2="39"/><line x1="32" y1="31" x2="29" y2="39"/>' +
+          '</g>'
+        );
+      }
+      if (k === "snow") {
+        return wrap(
+          '<path d="M12 27h24a6.5 6.5 0 0 0 .9-12.9A8.8 8.8 0 0 0 19.5 11.5a6.2 6.2 0 0 0-7.5 15.5Z" fill="#cbd5e1"/>' +
+          '<g fill="#e0f2fe">' +
+          '<circle cx="16" cy="34" r="2.1"/><circle cx="24" cy="37" r="2.1"/><circle cx="32" cy="34" r="2.1"/>' +
+          '<circle cx="20" cy="40" r="1.6"/><circle cx="28" cy="40" r="1.6"/>' +
+          '</g>'
+        );
+      }
+      // thunderstorm
+      return wrap(
+        '<path d="M12 26h24a6.5 6.5 0 0 0 .9-12.9A8.8 8.8 0 0 0 19.5 10.5a6.2 6.2 0 0 0-7.5 15.5Z" fill="#64748b"/>' +
+        '<path d="M25.5 26 19 35h5l-2 8 8.5-10.5h-5.2L28 26h-2.5Z" fill="#facc15"/>'
+      );
+    }
+
+    function isoWeekNumber(d) {
+      const target = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const dayNum = target.getUTCDay() || 7;
+      target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+      return Math.ceil((((target - yearStart) / 86400000) + 1) / 7);
+    }
+
+    function syncDisplayRootLayout() {
+      let orient = "orient-" + (slideshow.orientation || "0");
+      if (isDraftPreview) {
+        const wantPortrait = draftOrientationOverride
+          ? draftOrientationOverride === "portrait"
+          : (slideshow.orientation === "90" || slideshow.orientation === "270");
+        orient = wantPortrait ? "preview-portrait" : "orient-0";
+      }
+      const calOn = Boolean(calendarCfg && calendarCfg.enabled);
+      const weatherOn = Boolean(weatherCfg && weatherCfg.enabled);
+      const panelOn = calOn || weatherOn;
+      const dtOn = panelOn && Boolean(calendarCfg && (calendarCfg.panel_show_time || calendarCfg.panel_show_date));
+      const landPos = calendarCfg.landscape_position === "left" ? "cal-land-left" : "cal-land-right";
+      const portPos = calendarCfg.portrait_position === "top" ? "cal-port-top" : "cal-port-bottom";
+      const classes = [orient];
+      if (panelOn) {
+        classes.push("cal-enabled", landPos, portPos);
+        if (dtOn) classes.push("cw-has-dt");
+        if (calOn) classes.push("cw-has-cal");
+        if (weatherOn) classes.push("cw-has-weather");
+      }
+      displayRoot.className = classes.join(" ");
+      displayRoot.style.setProperty("--cal-size", `${Math.max(15, Math.min(50, Number(calendarCfg.size_percent || 30)))}%`);
+      calPanelEl.style.setProperty("--cal-font", CAL_FONT_STACKS[calendarCfg.font_family] || CAL_FONT_STACKS.sans);
+      calPanelEl.style.setProperty("--cal-scale", String(Math.max(0.7, Math.min(1.5, Number(calendarCfg.font_size || 100) / 100))));
+      calPanelEl.style.setProperty("--cal-weight", String(CAL_WEIGHT_MAP[calendarCfg.font_weight] || 400));
+      calPanelEl.style.setProperty("--cal-style", calendarCfg.font_style === "italic" ? "italic" : "normal");
+      calPanelEl.style.setProperty("--cal-text", calendarCfg.text_color || "#f0f4fa");
+      calPanelEl.style.setProperty("--cal-accent", calendarCfg.accent_color || "#4f8cff");
+      const holCol = calendarCfg.holiday_color || "#f59e0b";
+      calPanelEl.style.setProperty("--cal-holiday", holCol);
+      calPanelEl.style.setProperty("--cal-holiday-bg", hexToRgba(holCol, 22));
+      calPanelEl.style.setProperty("--cal-holiday-ring", hexToRgba(holCol, 52));
+      calPanelEl.style.setProperty("--cal-bg", hexToRgba(calendarCfg.background_color || "#0e131c", calendarCfg.background_opacity ?? 95));
+      cwDividerDtEl.style.display = (dtOn && (calOn || weatherOn)) ? "block" : "none";
+      cwDividerEl.style.display = (calOn && weatherOn) ? "block" : "none";
+    }
+
+    function updatePanelDateTime() {
+      const panelOn = Boolean((calendarCfg && calendarCfg.enabled) || (weatherCfg && weatherCfg.enabled));
+      const showT = panelOn && Boolean(calendarCfg && calendarCfg.panel_show_time);
+      const showD = panelOn && Boolean(calendarCfg && calendarCfg.panel_show_date);
+      if (!showT && !showD) return;
+      const now = new Date();
+      if (showT) {
+        const use12h = slideshow.time_format !== "24h";
+        cwDtTimeEl.textContent = now.toLocaleTimeString([], {
+          hour: use12h ? "numeric" : "2-digit",
+          minute: "2-digit",
+          hour12: use12h,
+        });
+        cwDtTimeEl.style.display = "block";
+      } else {
+        cwDtTimeEl.style.display = "none";
+      }
+      if (showD) {
+        cwDtDateEl.textContent = formatDisplayDate(now, slideshow.date_format || "medium");
+        cwDtDateEl.style.display = "block";
+      } else {
+        cwDtDateEl.style.display = "none";
+      }
+    }
+
+    function renderMonthlyCalendar(force = false) {
+      if (!calendarCfg || !calendarCfg.enabled) return;
+      const now = new Date();
+      const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
+      if (!force && dayKey === lastCalendarDayKey) return;
+      lastCalendarDayKey = dayKey;
+
+      const year = now.getFullYear();
+      const month = now.getMonth();
+      const todayDate = now.getDate();
+      const startMon = calendarCfg.week_start === "monday";
+      const showWeeks = Boolean(calendarCfg.show_week_numbers);
+      const showAdj = calendarCfg.show_adjacent_days !== false;
+      const hiWknd = calendarCfg.highlight_weekends !== false;
+      const holOn = Boolean(calendarCfg.holidays_enabled);
+      const showHolNames = holOn && calendarCfg.show_holiday_names !== false;
+
+      // Index holidays by YYYY-MM-DD
+      const holByDate = new Map();
+      const monthHolidays = [];
+      const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
+      if (holOn && Array.isArray(holidaysList)) {
+        holidaysList.forEach((h) => {
+          if (!h || !h.date || !h.name) return;
+          if (!holByDate.has(h.date)) holByDate.set(h.date, []);
+          holByDate.get(h.date).push(h);
+          if (String(h.date).startsWith(monthPrefix)) {
+            monthHolidays.push(h);
+          }
+        });
+      }
+
+      cwMonthTitleEl.textContent = now.toLocaleDateString([], { month: "long", year: "numeric" });
+
+      const headers = startMon
+        ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      cwCalGridEl.classList.toggle("with-weeks", showWeeks);
+
+      const cells = [];
+      if (showWeeks) cells.push('<div class="cw-dow">Wk</div>');
+      headers.forEach((h) => cells.push(`<div class="cw-dow">${h}</div>`));
+
+      const firstOfMonth = new Date(year, month, 1);
+      const firstDow = firstOfMonth.getDay(); // 0=Sun..6=Sat
+      const leading = startMon ? (firstDow + 6) % 7 : firstDow;
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const daysInPrev = new Date(year, month, 0).getDate();
+      const totalCells = Math.ceil((leading + daysInMonth) / 7) * 7;
+
+      for (let i = 0; i < totalCells; i++) {
+        const col = i % 7;
+        const dayOffset = i - leading + 1;
+        const cellDate = new Date(year, month, dayOffset);
+        if (showWeeks && col === 0) {
+          cells.push(`<div class="cw-wk">${isoWeekNumber(cellDate)}</div>`);
+        }
+
+        const isCurrentMonth = dayOffset >= 1 && dayOffset <= daysInMonth;
+        const isToday = isCurrentMonth && dayOffset === todayDate;
+        const dow = cellDate.getDay();
+        const isWeekend = hiWknd && (dow === 0 || dow === 6);
+        const isoKey = `${cellDate.getFullYear()}-${String(cellDate.getMonth() + 1).padStart(2, "0")}-${String(cellDate.getDate()).padStart(2, "0")}`;
+        const dayHols = holOn && isCurrentMonth ? (holByDate.get(isoKey) || []) : [];
+
+        if (!isCurrentMonth && !showAdj) {
+          cells.push('<div class="cw-day"></div>');
+        } else {
+          const num = isCurrentMonth
+            ? dayOffset
+            : (dayOffset < 1 ? daysInPrev + dayOffset : dayOffset - daysInMonth);
+          const cls = ["cw-day"];
+          if (!isCurrentMonth) cls.push("adjacent");
+          if (isWeekend) cls.push("weekend");
+          if (dayHols.length > 0) cls.push("holiday");
+          if (isToday) cls.push("today");
+          const dotHtml = dayHols.length > 0 ? '<span class="cw-hol-dot"></span>' : "";
+          cells.push(`<div class="${cls.join(" ")}"><span>${num}</span>${dotHtml}</div>`);
+        }
+      }
+      cwCalGridEl.innerHTML = cells.join("");
+
+      if (showHolNames && monthHolidays.length > 0) {
+        const shown = monthHolidays.slice(0, 6);
+        const extra = monthHolidays.length - shown.length;
+        const rowsHtml = shown.map((h) => {
+          const parts = String(h.date).split("-").map(Number);
+          const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+          const dShort = dObj.toLocaleDateString([], { month: "short", day: "numeric" });
+          return (
+            `<div class="cw-holiday-item">` +
+              `<span class="cw-holiday-item-dot"></span>` +
+              `<span class="cw-holiday-date">${escapeHtml(dShort)}</span>` +
+              `<span class="cw-holiday-name">${escapeHtml(h.name)}</span>` +
+            `</div>`
+          );
+        });
+        if (extra > 0) {
+          rowsHtml.push(`<div class="cw-holiday-item" style="opacity:0.65;">+${extra} more this month</div>`);
+        }
+        cwHolidayListEl.innerHTML = rowsHtml.join("");
+        cwHolidayListEl.style.display = "flex";
+      } else {
+        cwHolidayListEl.innerHTML = "";
+        cwHolidayListEl.style.display = "none";
+      }
+    }
+
+    function formatForecastDayLabel(dateStr) {
+      if (!dateStr) return "";
+      const parts = String(dateStr).split("-").map(Number);
+      if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      return d.toLocaleDateString([], { weekday: "short" });
+    }
+
+    function buildSampleWeatherSnapshot(units, locationLabel) {
+      const isMetric = units === "metric";
+      const convT = (f) => (isMetric ? Math.round((f - 32) * 5 / 9) : f);
+      const convW = (mph) => (isMetric ? Math.round(mph * 1.609) : mph);
+      const now = new Date();
+      const samples = [
+        { hi: 74, lo: 56, cond: "Sunny", icon: "clear-day", wind: 7, hum: 42, aqi: 24, cat: "Good", lvl: "good" },
+        { hi: 70, lo: 53, cond: "Partly Cloudy", icon: "partly-cloudy-day", wind: 10, hum: 54, aqi: 36, cat: "Good", lvl: "good" },
+        { hi: 65, lo: 50, cond: "Light Rain", icon: "rain", wind: 14, hum: 78, aqi: 21, cat: "Good", lvl: "good" },
+        { hi: 68, lo: 51, cond: "Cloudy", icon: "cloudy", wind: 9, hum: 64, aqi: 58, cat: "Moderate", lvl: "moderate" },
+        { hi: 73, lo: 55, cond: "Clear", icon: "clear-day", wind: 6, hum: 46, aqi: 29, cat: "Good", lvl: "good" },
+        { hi: 75, lo: 57, cond: "Partly Cloudy", icon: "partly-cloudy-day", wind: 8, hum: 49, aqi: 32, cat: "Good", lvl: "good" },
+        { hi: 71, lo: 54, cond: "Drizzle", icon: "drizzle", wind: 11, hum: 70, aqi: 27, cat: "Good", lvl: "good" },
+      ];
+      const forecast = samples.map((s, idx) => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + idx + 1);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const dd = String(d.getDate()).padStart(2, "0");
+        return {
+          date: `${y}-${m}-${dd}`,
+          high: convT(s.hi),
+          low: convT(s.lo),
+          condition: s.cond,
+          icon: s.icon,
+          wind_speed: convW(s.wind),
+          humidity: s.hum,
+          aqi: s.aqi,
+          aqi_category: s.cat,
+          aqi_level: s.lvl,
+        };
+      });
+      return {
+        provider: weatherCfg.provider || "open-meteo",
+        provider_label: "Sample Preview",
+        location_name: locationLabel || "Sample Location",
+        units: units || "imperial",
+        temp_unit: isMetric ? "°C" : "°F",
+        wind_unit: isMetric ? "km/h" : "mph",
+        fetched_at: now.toISOString(),
+        current: {
+          temp: convT(72),
+          high: convT(76),
+          low: convT(58),
+          condition: "Partly Cloudy",
+          icon: "partly-cloudy-day",
+          wind_speed: convW(8),
+          humidity: 48,
+          aqi: 28,
+          aqi_category: "Good",
+          aqi_level: "good",
+        },
+        forecast,
+      };
+    }
+
+    function metricIconSvg(kind, cls = "cw-metric-icon", aqiLevel = "") {
+      const wrap = (inner) => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
+      if (kind === "temp") {
+        return wrap(
+          '<path d="M14 14.76V5a2 2 0 1 0-4 0v9.76a4 4 0 1 0 4 0Z" stroke="#fb923c" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<circle cx="12" cy="17.5" r="2" fill="#fb923c"/>' +
+          '<line x1="12" y1="9" x2="12" y2="16" stroke="#fb923c" stroke-width="1.9" stroke-linecap="round"/>'
+        );
+      }
+      if (kind === "wind") {
+        return wrap(
+          '<path d="M3 8h10.5a2.5 2.5 0 1 0-2.3-3.5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M3 12h15a2.5 2.5 0 1 1-2.3 3.5" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M3 16h7.5a2 2 0 1 1-1.8 2.8" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+        );
+      }
+      if (kind === "humidity") {
+        return wrap(
+          '<path d="M12 2.8C12 2.8 5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 2.8 12 2.8Z" fill="rgba(96,165,250,0.22)" stroke="#60a5fa" stroke-width="1.9" stroke-linejoin="round"/>' +
+          '<path d="M9.2 15.2a2.8 2.8 0 0 0 2.8 2.8" stroke="#bfdbfe" stroke-width="1.7" stroke-linecap="round"/>'
+        );
+      }
+      const aqiColors = {
+        good: "#30d158",
+        moderate: "#ffd60a",
+        usg: "#ff9f0a",
+        unhealthy: "#ff453a",
+        "very-unhealthy": "#bf5af2",
+        hazardous: "#ef4444",
+      };
+      const col = aqiColors[aqiLevel] || "#30d158";
+      return wrap(
+        `<path d="M5.2 16.8a7.8 7.8 0 1 1 13.6 0" stroke="${col}" stroke-width="2" stroke-linecap="round"/>` +
+        `<path d="M8.3 15.6a4.4 4.4 0 1 1 7.4 0" stroke="${col}" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round"/>` +
+        `<line x1="12" y1="13.5" x2="15.4" y2="9.6" stroke="${col}" stroke-width="2" stroke-linecap="round"/>` +
+        `<circle cx="12" cy="13.5" r="1.8" fill="${col}"/>` +
+        `<line x1="7.5" y1="19" x2="16.5" y2="19" stroke="${col}" stroke-opacity="0.4" stroke-width="1.6" stroke-linecap="round"/>`
+      );
+    }
+
+    const US_STATE_ABBR = {
+      alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA",
+      colorado: "CO", connecticut: "CT", delaware: "DE", "district of columbia": "DC",
+      florida: "FL", georgia: "GA", hawaii: "HI", idaho: "ID", illinois: "IL",
+      indiana: "IN", iowa: "IA", kansas: "KS", kentucky: "KY", louisiana: "LA",
+      maine: "ME", maryland: "MD", massachusetts: "MA", michigan: "MI", minnesota: "MN",
+      mississippi: "MS", missouri: "MO", montana: "MT", nebraska: "NE", nevada: "NV",
+      "new hampshire": "NH", "new jersey": "NJ", "new mexico": "NM", "new york": "NY",
+      "north carolina": "NC", "north dakota": "ND", ohio: "OH", oklahoma: "OK",
+      oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
+      "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT",
+      virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+    };
+
+    function abbreviateUsStateLocation(locName) {
+      const raw = String(locName || "").trim();
+      if (!raw || !raw.includes(",")) return raw;
+      const parts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+      if (parts.length < 2) return raw;
+      const mapped = parts.map((p, idx) => {
+        if (idx === 0) return p;
+        const abbr = US_STATE_ABBR[p.toLowerCase()];
+        return abbr || p;
+      });
+      // Drop trailing "United States" / "US" when abbreviated for space
+      if (mapped.length >= 3 && /^(united states|usa|us)$/i.test(mapped[mapped.length - 1])) {
+        mapped.pop();
+      }
+      return mapped.join(", ");
+    }
+
+    function fitElementScale(container, minScale, maxScale, checkFn) {
+      let lo = minScale;
+      let hi = maxScale;
+      container.style.setProperty("--fit-probe", hi.toFixed(3));
+      if (checkFn(hi)) return hi;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + hi) / 2;
+        if (checkFn(mid)) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    }
+
+    function autoscaleWeatherCards() {
+      const calOn = Boolean(calendarCfg && calendarCfg.enabled);
+      const weatherOn = Boolean(weatherCfg && weatherCfg.enabled);
+      const panelOn = calOn || weatherOn;
+      if (!panelOn) return;
+
+      // 0. Fit panel date/time element if active
+      if (cwDtSectionEl && calendarCfg && (calendarCfg.panel_show_time || calendarCfg.panel_show_date)) {
+        cwDtSectionEl.style.setProperty("--dt-fit-scale", "1");
+        const dtFits = (sc) => {
+          cwDtSectionEl.style.setProperty("--dt-fit-scale", sc.toFixed(3));
+          return cwDtSectionEl.scrollWidth <= cwDtSectionEl.clientWidth + 1
+            && cwDtSectionEl.scrollHeight <= cwDtSectionEl.clientHeight + 1;
+        };
+        if (!dtFits(1)) {
+          const bestDt = fitElementScale(cwDtSectionEl, 0.5, 1.0, dtFits);
+          cwDtSectionEl.style.setProperty("--dt-fit-scale", bestDt.toFixed(3));
+        }
+      }
+
+      // 1. Ensure calendar itself always fits cleanly without clipping
+      if (calOn && cwCalSectionEl) {
+        cwCalSectionEl.style.setProperty("--cal-fit-scale", "1");
+        const calFits = (sc) => {
+          cwCalSectionEl.style.setProperty("--cal-fit-scale", sc.toFixed(3));
+          return cwCalSectionEl.scrollHeight <= cwCalSectionEl.clientHeight + 1
+            && cwCalSectionEl.scrollWidth <= cwCalSectionEl.clientWidth + 1;
+        };
+        if (!calFits(1)) {
+          const best = fitElementScale(cwCalSectionEl, 0.48, 1.0, calFits);
+          cwCalSectionEl.style.setProperty("--cal-fit-scale", best.toFixed(3));
+        }
+      }
+
+      if (!weatherOn) return;
+      const todayBlock = cwWeatherEl.querySelector(".cw-today-block");
+      const fcBlock = cwWeatherEl.querySelector(".cw-forecast-block");
+      const fcList = cwWeatherEl.querySelector(".cw-forecast-list");
+
+      // 2. In wide horizontal bands (portrait), put Today & Forecast side-by-side if both exist
+      const hasBoth = Boolean(todayBlock && fcBlock);
+      cwWeatherEl.classList.toggle("cw-has-forecast", Boolean(fcBlock));
+      if (hasBoth) {
+        const w = cwWeatherEl.clientWidth;
+        const h = cwWeatherEl.clientHeight;
+        cwWeatherEl.classList.toggle("cw-weather-row", w > h * 1.15);
+      } else {
+        cwWeatherEl.classList.remove("cw-weather-row");
+      }
+
+      // 3. Ensure Today block (hero + H/L + detail rows) fits cleanly without clipping
+      if (todayBlock) {
+        const locEl = todayBlock.querySelector(".cw-w-loc");
+        if (locEl) {
+          locEl.textContent = locEl.dataset.fullLoc || locEl.textContent;
+        }
+        const todayFits = (sc) => {
+          todayBlock.style.setProperty("--today-auto-scale", sc.toFixed(3));
+          if (todayBlock.scrollHeight > todayBlock.clientHeight) return false;
+          if (todayBlock.scrollWidth > todayBlock.clientWidth + 1) return false;
+          const tempRow = todayBlock.querySelector(".cw-w-temp-row");
+          if (tempRow && tempRow.scrollWidth > tempRow.clientWidth + 1) return false;
+          const detailRows = todayBlock.querySelectorAll(".cw-detail-row");
+          for (const dr of detailRows) {
+            if (dr.scrollWidth > dr.clientWidth + 1) return false;
+          }
+          return true;
+        };
+        if (!todayFits(1)) {
+          const best = fitElementScale(todayBlock, 0.46, 1.0, todayFits);
+          todayBlock.style.setProperty("--today-auto-scale", best.toFixed(3));
+        }
+        // If location text still overflows its box, switch US state to 2-letter abbreviation
+        if (locEl && locEl.dataset.abbrLoc && locEl.dataset.abbrLoc !== locEl.dataset.fullLoc) {
+          if (locEl.scrollWidth > locEl.clientWidth + 1) {
+            locEl.textContent = locEl.dataset.abbrLoc;
+          }
+        }
+      }
+
+      // 4. Autoscale Forecast block both UP (sparse info) and DOWN (dense info) to always fit
+      if (fcBlock && fcList) {
+        const rows = Array.from(fcList.querySelectorAll(".cw-fc-row"));
+        const dayCount = rows.length || 1;
+        const ff = weatherCfg.forecast_fields || {};
+        const selectedFields = [
+          ff.icon !== false,
+          Boolean(ff.condition),
+          ff.high_low !== false,
+          Boolean(ff.wind),
+          Boolean(ff.humidity),
+          Boolean(ff.air_quality),
+        ].filter(Boolean).length;
+
+        let maxScale = 1.38;
+        if (dayCount >= 6 || selectedFields >= 5) maxScale = 1.04;
+        else if (dayCount >= 4 || selectedFields >= 4) maxScale = 1.18;
+        else if (dayCount <= 2 && selectedFields <= 3) maxScale = 1.48;
+
+        const forecastFits = (sc) => {
+          fcBlock.style.setProperty("--fc-auto-scale", sc.toFixed(3));
+          if (fcBlock.scrollHeight > fcBlock.clientHeight + 2) return false;
+          if (fcList.scrollHeight > fcList.clientHeight + 2) return false;
+          if (fcList.scrollWidth > fcList.clientWidth + 2) return false;
+          for (const row of rows) {
+            if (row.scrollWidth > row.clientWidth + 2) return false;
+            if (row.scrollHeight > row.clientHeight + 2) return false;
+            const cond = row.querySelector(".cw-fc-cond");
+            if (cond && cond.scrollWidth > cond.clientWidth + 3) return false;
+          }
+          return true;
+        };
+
+        const bestFc = fitElementScale(fcBlock, 0.50, maxScale, forecastFits);
+        fcBlock.style.setProperty("--fc-auto-scale", bestFc.toFixed(3));
+      }
+    }
+
+    function renderWeatherPanel() {
+      const weatherOn = Boolean(weatherCfg && weatherCfg.enabled);
+      if (!weatherOn) {
+        cwWeatherEl.innerHTML = "";
+        cwWeatherEl.classList.remove("cw-has-forecast", "cw-weather-row");
+        requestAnimationFrame(() => autoscaleWeatherCards());
+        return;
+      }
+
+      let snap = (isDraftPreview && draftWeatherOverride) ? draftWeatherOverride : (weatherData && weatherData.snapshot);
+      const err = weatherData && weatherData.last_error;
+
+      if (isDraftPreview && (!snap || !snap.current)) {
+        snap = buildSampleWeatherSnapshot(weatherCfg.units, (weatherCfg.location || "").trim() || "San Francisco, California");
+      } else if (!weatherCfg.location || !weatherCfg.location.trim()) {
+        cwWeatherEl.innerHTML = '<div class="cw-w-placeholder">Set a weather location in Settings › Calendar &amp; Weather.</div>';
+        requestAnimationFrame(() => autoscaleWeatherCards());
+        return;
+      } else if (!snap || !snap.current) {
+        cwWeatherEl.innerHTML = `<div class="cw-w-placeholder">${escapeHtml(err ? `Weather unavailable: ${err}` : `Loading weather for ${weatherCfg.location}...`)}</div>`;
+        requestAnimationFrame(() => autoscaleWeatherCards());
+        return;
+      }
+
+      const cf = weatherCfg.current_fields || {};
+      const ff = weatherCfg.forecast_fields || {};
+      const cur = snap.current;
+      const tUnit = snap.temp_unit || "°F";
+      const wUnit = snap.wind_unit || "mph";
+      const updatedTime = snap.fetched_at
+        ? new Date(snap.fetched_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+        : "";
+      const fullLoc = String(snap.location_name || weatherCfg.location || "").trim();
+      const abbrLoc = abbreviateUsStateLocation(fullLoc);
+
+      // Today's weather block (frameless, no weather source shown)
+      const todayParts = [];
+      todayParts.push(
+        `<div class="cw-w-head">` +
+          `<div class="cw-w-loc" data-full-loc="${escapeHtml(fullLoc)}" data-abbr-loc="${escapeHtml(abbrLoc)}">${escapeHtml(fullLoc)}</div>` +
+          (updatedTime ? `<div class="cw-w-updated">${escapeHtml(updatedTime)}</div>` : "") +
+        `</div>`
+      );
+
+      const showCurrentTemp = cf.current_temp !== false && cur.temp !== null && cur.temp !== undefined;
+      const showTodayHL = cf.high_low !== false && (cur.high != null || cur.low != null);
+      const showHero = cf.icon !== false || showCurrentTemp || showTodayHL || cf.condition !== false;
+      if (showHero) {
+        const iconHtml = cf.icon !== false ? weatherIconSvg(cur.icon, "cw-w-icon-lg") : "";
+        const tempHtml = showCurrentTemp
+          ? `<span class="cw-w-temp">${cur.temp}${escapeHtml(tUnit)}</span>`
+          : "";
+        const hlHtml = showTodayHL
+          ? `<div class="cw-w-hl${showCurrentTemp ? "" : " inline-hl"}">` +
+              `<span class="cw-hl-item"><span class="cw-hl-lbl">H</span> ${cur.high ?? "--"}°</span>` +
+              `<span class="cw-hl-item"><span class="cw-hl-lbl">L</span> ${cur.low ?? "--"}°</span>` +
+            `</div>`
+          : "";
+        const condHtml = cf.condition !== false && cur.condition
+          ? `<div class="cw-w-cond">${escapeHtml(cur.condition)}</div>`
+          : "";
+        todayParts.push(
+          `<div class="cw-w-cur-main">` +
+            iconHtml +
+            `<div class="cw-w-temp-block">` +
+              (tempHtml || hlHtml ? `<div class="cw-w-temp-row">${tempHtml}${hlHtml}</div>` : "") +
+              condHtml +
+            `</div>` +
+          `</div>`
+        );
+      }
+
+      // Today's details: one row at a time with larger vector icons
+      const detailRows = [];
+      if (cf.wind !== false && cur.wind_speed != null) {
+        detailRows.push(
+          `<div class="cw-detail-row">` +
+            `<span class="cw-detail-left">${metricIconSvg("wind")}<span class="cw-detail-label">Wind</span></span>` +
+            `<span class="cw-detail-val">${cur.wind_speed} ${escapeHtml(wUnit)}</span>` +
+          `</div>`
+        );
+      }
+      if (cf.humidity !== false && cur.humidity != null) {
+        detailRows.push(
+          `<div class="cw-detail-row">` +
+            `<span class="cw-detail-left">${metricIconSvg("humidity")}<span class="cw-detail-label">Humidity</span></span>` +
+            `<span class="cw-detail-val">${cur.humidity}%</span>` +
+          `</div>`
+        );
+      }
+      if (cf.air_quality !== false && cur.aqi != null) {
+        const lvl = cur.aqi_level ? `aqi-${escapeHtml(cur.aqi_level)}` : "aqi-good";
+        const cat = cur.aqi_category ? ` · ${escapeHtml(cur.aqi_category)}` : "";
+        detailRows.push(
+          `<div class="cw-detail-row">` +
+            `<span class="cw-detail-left">${metricIconSvg("aqi", "cw-metric-icon", cur.aqi_level || "good")}<span class="cw-detail-label">Air Quality</span></span>` +
+            `<span class="cw-detail-val"><span class="cw-aqi-pill"><span class="cw-aqi-dot ${lvl}"></span>${cur.aqi}${cat}</span></span>` +
+          `</div>`
+        );
+      }
+      if (detailRows.length > 0) {
+        todayParts.push(`<div class="cw-today-rows">${detailRows.join("")}</div>`);
+      }
+
+      const sections = [`<div class="cw-today-block">${todayParts.join("")}</div>`];
+
+      // Forecast block (frameless, separated by subtle divider, autoscaled)
+      const showForecast = weatherCfg.show_forecast !== false;
+      const maxDays = Math.max(1, Math.min(7, Number(weatherCfg.forecast_days || 5)));
+      const forecast = Array.isArray(snap.forecast) ? snap.forecast.slice(0, maxDays) : [];
+      if (showForecast && forecast.length > 0) {
+        const rows = forecast.map((day) => {
+          const dLbl = formatForecastDayLabel(day.date);
+          const ic = ff.icon !== false ? weatherIconSvg(day.icon, "cw-w-icon-sm") : "";
+          const cond = ff.condition ? `<span class="cw-fc-cond">${escapeHtml(day.condition || "")}</span>` : "";
+          const extras = [];
+          if (ff.wind && day.wind_speed != null) {
+            extras.push(`<span class="cw-fc-metric">${metricIconSvg("wind", "cw-fc-metric-icon")}${day.wind_speed}${escapeHtml(wUnit)}</span>`);
+          }
+          if (ff.humidity && day.humidity != null) {
+            extras.push(`<span class="cw-fc-metric">${metricIconSvg("humidity", "cw-fc-metric-icon")}${day.humidity}%</span>`);
+          }
+          if (ff.air_quality && day.aqi != null) {
+            const lvl = day.aqi_level ? `aqi-${escapeHtml(day.aqi_level)}` : "aqi-good";
+            extras.push(`<span class="cw-fc-metric"><span class="cw-aqi-dot ${lvl}"></span>${day.aqi}</span>`);
+          }
+          if (ff.high_low !== false && (day.high != null || day.low != null)) {
+            extras.push(`<span class="cw-fc-temps">${day.high ?? "--"}° <span class="lo">${day.low ?? "--"}°</span></span>`);
+          }
+          return (
+            `<div class="cw-fc-row">` +
+              `<span class="cw-fc-day">${escapeHtml(dLbl)}</span>` +
+              ic +
+              cond +
+              `<div class="cw-fc-extras">${extras.join("")}</div>` +
+            `</div>`
+          );
+        });
+        const fcTitle = forecast.length === 1 ? "Tomorrow" : `${forecast.length}-Day Forecast`;
+        sections.push(`<div class="cw-sub-divider"></div>`);
+        sections.push(
+          `<div class="cw-forecast-block">` +
+            `<div class="cw-w-head"><span class="cw-fc-title">${escapeHtml(fcTitle)}</span></div>` +
+            `<div class="cw-forecast-list">${rows.join("")}</div>` +
+          `</div>`
+        );
+      }
+
+      cwWeatherEl.innerHTML = sections.join("");
+      requestAnimationFrame(() => autoscaleWeatherCards());
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => autoscaleWeatherCards()).observe(calPanelEl);
+    }
+    window.addEventListener("resize", () => autoscaleWeatherCards());
+
+    function applyCalendarAndWeather(cal, wCfg, wData, hols) {
+      if (cal) calendarCfg = cal;
+      if (wCfg) weatherCfg = wCfg;
+      if (wData) weatherData = wData;
+      if (Array.isArray(hols)) holidaysList = hols;
+      syncDisplayRootLayout();
+      updatePanelDateTime();
+      renderMonthlyCalendar(true);
+      renderWeatherPanel();
+    }
 
     function formatDisplayDate(now, fmt) {
       if (fmt === "short") {
@@ -755,9 +2163,13 @@
     }
 
     function updateClock() {
+      updatePanelDateTime();
       const showAny = Boolean(slideshow.show_clock || slideshow.show_date);
       clockEl.style.display = showAny ? "flex" : "none";
-      if (!showAny) return;
+      if (!showAny) {
+        renderMonthlyCalendar(false);
+        return;
+      }
 
       const now = new Date();
       if (slideshow.show_clock) {
@@ -778,8 +2190,10 @@
       } else {
         clockDateEl.style.display = "none";
       }
+      renderMonthlyCalendar(false);
     }
     setInterval(updateClock, 1000);
+    setInterval(() => renderMonthlyCalendar(false), 30000);
 
     function refreshTouchMode(touchInfo) {
       if (touchInfo && typeof touchInfo.detected === "boolean") {
@@ -880,7 +2294,8 @@
     function applySlideshowConfig(ss) {
       if (!ss) return;
       slideshow = ss;
-      displayRoot.className = "orient-" + (ss.orientation || "0");
+      syncDisplayRootLayout();
+      displayRoot.style.backgroundColor = ss.background_color || "#000000";
       stage.style.backgroundColor = ss.background_color || "#000000";
       stage.classList.remove("fit-contain", "fit-cover", "fit-blur-fill");
       stage.classList.add("fit-" + (ss.fit_mode || "blur-fill"));
@@ -1104,11 +2519,13 @@
       wsConn.send(JSON.stringify({ type: "now_playing", state, item: itemPayload }));
     }
 
-    async function showNextSlide(immediate = false, step = 1) {
+    async function showNextSlide(immediate = false, step = 1, targetIndex = null) {
       clearTimeout(timerId);
       if (!setupCompleted || !isAwake || playlist.length === 0) return;
 
-      if (currentIndex === -1) {
+      if (typeof targetIndex === "number" && targetIndex >= 0 && targetIndex < playlist.length) {
+        currentIndex = targetIndex;
+      } else if (currentIndex === -1) {
         currentIndex = 0;
       } else {
         currentIndex = (currentIndex + step + playlist.length) % playlist.length;
@@ -1246,12 +2663,63 @@
       }
       applySetupState(msg);
       if (msg.sync) applySyncStatus(msg.sync);
-      if (msg.slideshow) applySlideshowConfig(msg.slideshow);
-      if (msg.power) applyPower(msg.power);
+      if (msg.slideshow && !(isDraftPreview && hasDraftOverride)) {
+        applySlideshowConfig(msg.slideshow);
+      }
+      if (msg.calendar || msg.weather_config || msg.weather_data || msg.holidays) {
+        if (isDraftPreview && hasDraftOverride) {
+          if (msg.weather_data) {
+            weatherData = msg.weather_data;
+            renderWeatherPanel();
+          }
+        } else {
+          applyCalendarAndWeather(msg.calendar, msg.weather_config, msg.weather_data, msg.holidays);
+        }
+      }
+      if (msg.power && !isDraftPreview) applyPower(msg.power);
       if (msg.playlist) setPlaylist(msg.playlist);
-      if (msg.type === "display_command") {
+      if (msg.type === "display_command" && !isDraftPreview) {
         if (msg.command === "next") showNextSlide(false, 1);
         else if (msg.command === "prev") showNextSlide(false, -1);
+        else if (msg.command === "jump" && msg.item_id) {
+          const idx = playlist.findIndex((p) => p.id === msg.item_id);
+          if (idx >= 0) showNextSlide(false, 1, idx);
+        }
+      }
+    }
+
+    if (isDraftPreview) {
+      window.addEventListener("message", (ev) => {
+        if (ev.origin !== location.origin || !ev.data || typeof ev.data !== "object") return;
+        const msg = ev.data;
+        if (msg.type === "draft_preview") {
+          hasDraftOverride = true;
+          if (msg.preview_orientation === "landscape" || msg.preview_orientation === "portrait") {
+            draftOrientationOverride = msg.preview_orientation;
+          }
+          if (msg.weather_snapshot !== undefined) {
+            draftWeatherOverride = msg.weather_snapshot;
+          }
+          if (msg.slideshow) applySlideshowConfig(msg.slideshow);
+          if (msg.calendar || msg.weather_config || msg.holidays) {
+            applyCalendarAndWeather(msg.calendar, msg.weather_config, null, msg.holidays);
+          }
+        } else if (msg.type === "preview_step") {
+          showNextSlide(false, Number(msg.delta) < 0 ? -1 : 1);
+        }
+      });
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "preview_ready" }, location.origin);
+      }
+    }
+
+    function reportDisplayInfo() {
+      if (isPreviewMode || isDraftPreview || !wsConn || wsConn.readyState !== WebSocket.OPEN) return;
+      const dpr = Number(window.devicePixelRatio || 1);
+      const sw = Math.round((window.screen && window.screen.width ? window.screen.width : window.innerWidth) * dpr);
+      const sh = Math.round((window.screen && window.screen.height ? window.screen.height : window.innerHeight) * dpr);
+      if (sw >= 200 && sh >= 200) {
+        wsConn.send(JSON.stringify({ type: "display_info", width: sw, height: sh }));
       }
     }
 
@@ -1259,13 +2727,18 @@
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
       wsConn = ws;
-      ws.onopen = () => reportNowPlaying();
+      ws.onopen = () => {
+        reportDisplayInfo();
+        reportNowPlaying();
+      };
       ws.onmessage = (ev) => applyPayload(JSON.parse(ev.data));
       ws.onclose = () => {
         if (wsConn === ws) wsConn = null;
         setTimeout(connectWebSocket, 3000);
       };
     }
+
+    window.addEventListener("resize", () => reportDisplayInfo());
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "ArrowRight" || e.key === " ") showNextSlide(false, 1);

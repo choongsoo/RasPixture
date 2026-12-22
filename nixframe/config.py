@@ -66,6 +66,57 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "target_height": 1080,
         "jpeg_quality": 88,
     },
+    "calendar": {
+        "enabled": False,
+        "size_percent": 30,  # 15..50 (% of width in landscape, height in portrait)
+        "landscape_position": "right",  # "left" | "right"
+        "portrait_position": "bottom",  # "top" | "bottom"
+        "week_start": "sunday",  # "sunday" | "monday"
+        "font_family": "sans",  # "sans" | "serif" | "editorial" | "rounded" | "mono"
+        "font_size": 100,  # 70..150 (% scale)
+        "font_weight": "normal",  # "light" | "normal" | "semibold" | "bold"
+        "font_style": "normal",  # "normal" | "italic"
+        "text_color": "#f0f4fa",
+        "accent_color": "#4f8cff",
+        "background_color": "#0e131c",
+        "background_opacity": 95,  # 30..100
+        "show_week_numbers": False,
+        "show_adjacent_days": True,
+        "highlight_weekends": True,
+        "panel_show_time": False,
+        "panel_show_date": False,
+        "holidays_enabled": False,
+        "holiday_countries": ["US"],
+        "holiday_religions": [],
+        "holiday_color": "#f59e0b",
+        "show_holiday_names": True,
+    },
+    "weather": {
+        "enabled": False,
+        "provider": "open-meteo",  # "open-meteo" | "met-no" | "nws" | "wttr"
+        "location": "",
+        "units": "imperial",  # "imperial" | "metric"
+        "refresh_interval_hours": 1,  # 1..4
+        "show_forecast": True,
+        "forecast_days": 5,  # 1..7
+        "current_fields": {
+            "icon": True,
+            "condition": True,
+            "current_temp": True,
+            "high_low": True,
+            "wind": True,
+            "humidity": True,
+            "air_quality": True,
+        },
+        "forecast_fields": {
+            "icon": True,
+            "condition": False,
+            "high_low": True,
+            "wind": False,
+            "humidity": False,
+            "air_quality": False,
+        },
+    },
 }
 
 VALID_SOURCE_MODES = {"demo", "local", "nixplay"}
@@ -89,6 +140,19 @@ VALID_CLOCK_POSITIONS = {"top-left", "top-right", "bottom-left", "bottom-right",
 VALID_TIME_FORMATS = {"12h", "24h"}
 VALID_DATE_FORMATS = {"short", "medium", "long", "numeric"}
 VALID_POWER_BACKENDS = {"auto", "wlr-randr", "ddcutil", "cec", "software"}
+VALID_CAL_LANDSCAPE_POS = {"left", "right"}
+VALID_CAL_PORTRAIT_POS = {"top", "bottom"}
+VALID_WEEK_STARTS = {"sunday", "monday"}
+VALID_CAL_FONTS = {"sans", "serif", "editorial", "rounded", "mono"}
+VALID_CAL_FONT_WEIGHTS = {"light", "normal", "semibold", "bold"}
+VALID_CAL_FONT_STYLES = {"normal", "italic"}
+VALID_WEATHER_PROVIDERS = {"open-meteo", "met-no", "nws", "wttr"}
+VALID_WEATHER_UNITS = {"imperial", "metric"}
+VALID_HOLIDAY_COUNTRIES = {
+    "US", "CA", "GB", "AU", "NZ", "IE", "DE", "FR", "ES", "IT", "NL", "SE", "NO",
+    "JP", "KR", "CN", "TW", "IN", "SG", "PH", "MX", "BR", "IL",
+}
+VALID_HOLIDAY_RELIGIONS = {"christian", "islamic", "jewish", "hindu", "buddhist", "lunar"}
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -107,6 +171,15 @@ def _validate_hhmm(value: str, fallback: str) -> str:
     hh, mm = value[:2], value[3:]
     if hh.isdigit() and mm.isdigit() and 0 <= int(hh) <= 23 and 0 <= int(mm) <= 59:
         return value
+    return fallback
+
+
+def _validate_hex_color(value: Any, fallback: str) -> str:
+    if not isinstance(value, str):
+        return fallback
+    s = value.strip()
+    if len(s) == 7 and s.startswith("#") and all(c in "0123456789abcdefABCDEF" for c in s[1:]):
+        return s.lower()
     return fallback
 
 
@@ -175,6 +248,71 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     cache["target_width"] = max(320, min(3840, int(cache.get("target_width", 1920))))
     cache["target_height"] = max(240, min(2160, int(cache.get("target_height", 1080))))
     cache["jpeg_quality"] = max(50, min(98, int(cache.get("jpeg_quality", 88))))
+
+    cal = merged["calendar"]
+    cal["enabled"] = bool(cal.get("enabled", False))
+    cal["size_percent"] = max(15, min(50, int(cal.get("size_percent", 30))))
+    if cal.get("landscape_position") not in VALID_CAL_LANDSCAPE_POS:
+        cal["landscape_position"] = "right"
+    if cal.get("portrait_position") not in VALID_CAL_PORTRAIT_POS:
+        cal["portrait_position"] = "bottom"
+    if cal.get("week_start") not in VALID_WEEK_STARTS:
+        cal["week_start"] = "sunday"
+    if cal.get("font_family") not in VALID_CAL_FONTS:
+        cal["font_family"] = "sans"
+    cal["font_size"] = max(70, min(150, int(cal.get("font_size", 100))))
+    if cal.get("font_weight") not in VALID_CAL_FONT_WEIGHTS:
+        cal["font_weight"] = "normal"
+    if cal.get("font_style") not in VALID_CAL_FONT_STYLES:
+        cal["font_style"] = "normal"
+    cal["text_color"] = _validate_hex_color(cal.get("text_color"), "#f0f4fa")
+    cal["accent_color"] = _validate_hex_color(cal.get("accent_color"), "#4f8cff")
+    cal["background_color"] = _validate_hex_color(cal.get("background_color"), "#0e131c")
+    cal["background_opacity"] = max(30, min(100, int(cal.get("background_opacity", 95))))
+    cal["show_week_numbers"] = bool(cal.get("show_week_numbers", False))
+    cal["show_adjacent_days"] = bool(cal.get("show_adjacent_days", True))
+    cal["highlight_weekends"] = bool(cal.get("highlight_weekends", True))
+    cal["panel_show_time"] = bool(cal.get("panel_show_time", False))
+    cal["panel_show_date"] = bool(cal.get("panel_show_date", False))
+    cal["holidays_enabled"] = bool(cal.get("holidays_enabled", False))
+    raw_countries = cal.get("holiday_countries")
+    if isinstance(raw_countries, list):
+        cal["holiday_countries"] = sorted(
+            {str(c).upper().strip() for c in raw_countries if str(c).upper().strip() in VALID_HOLIDAY_COUNTRIES}
+        )
+    else:
+        cal["holiday_countries"] = ["US"]
+    raw_religions = cal.get("holiday_religions")
+    if isinstance(raw_religions, list):
+        cal["holiday_religions"] = sorted(
+            {str(r).lower().strip() for r in raw_religions if str(r).lower().strip() in VALID_HOLIDAY_RELIGIONS}
+        )
+    else:
+        cal["holiday_religions"] = []
+    cal["holiday_color"] = _validate_hex_color(cal.get("holiday_color"), "#f59e0b")
+    cal["show_holiday_names"] = bool(cal.get("show_holiday_names", True))
+
+    w = merged["weather"]
+    w["enabled"] = bool(w.get("enabled", False))
+    if w.get("provider") not in VALID_WEATHER_PROVIDERS:
+        w["provider"] = "open-meteo"
+    w["location"] = str(w.get("location", "")).strip()[:160]
+    if w.get("units") not in VALID_WEATHER_UNITS:
+        w["units"] = "imperial"
+    w["refresh_interval_hours"] = max(1, min(4, int(w.get("refresh_interval_hours", 1))))
+    w["show_forecast"] = bool(w.get("show_forecast", True))
+    w["forecast_days"] = max(1, min(7, int(w.get("forecast_days", 5))))
+
+    cur_f = w.get("current_fields") if isinstance(w.get("current_fields"), dict) else {}
+    w["current_fields"] = {
+        k: bool(cur_f.get(k, DEFAULT_CONFIG["weather"]["current_fields"][k]))
+        for k in DEFAULT_CONFIG["weather"]["current_fields"]
+    }
+    fc_f = w.get("forecast_fields") if isinstance(w.get("forecast_fields"), dict) else {}
+    w["forecast_fields"] = {
+        k: bool(fc_f.get(k, DEFAULT_CONFIG["weather"]["forecast_fields"][k]))
+        for k in DEFAULT_CONFIG["weather"]["forecast_fields"]
+    }
 
     return merged
 
