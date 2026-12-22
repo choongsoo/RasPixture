@@ -2652,11 +2652,14 @@
       timerId = setTimeout(() => showNextSlide(false), ms);
     }
 
+    let reloadOnReconnect = false;
+
     function applyPayload(msg) {
-      if (msg.type === "system_rebooting") {
+      if (msg.type === "system_rebooting" || msg.type === "system_updating") {
         hideTouchOverlay();
-        rebootTitleEl.textContent = "Rebooting Raspberry Pi...";
-        rebootSubEl.textContent = msg.message || "The display will reconnect automatically once the Pi finishes restarting.";
+        reloadOnReconnect = true;
+        rebootTitleEl.textContent = msg.type === "system_updating" ? "Updating NixFrame..." : "Rebooting Raspberry Pi...";
+        rebootSubEl.textContent = msg.message || "The display will reload automatically once NixFrame finishes restarting.";
         rebootActionsEl.style.display = "none";
         rebootModalEl.classList.add("visible");
         return;
@@ -2728,6 +2731,10 @@
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
       wsConn = ws;
       ws.onopen = () => {
+        if (reloadOnReconnect) {
+          location.reload();
+          return;
+        }
         reportDisplayInfo();
         reportNowPlaying();
       };

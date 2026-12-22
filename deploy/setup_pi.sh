@@ -41,12 +41,12 @@ sed "s/User=pi/User=${TARGET_USER}/" "${INSTALL_DIR}/deploy/nixframe.service" > 
 systemctl daemon-reload
 systemctl enable --now nixframe.service
 
-echo "==> Allowing ${TARGET_USER} to reboot the Pi from NixFrame..."
+echo "==> Allowing ${TARGET_USER} to reboot the Pi and restart nixframe.service from NixFrame..."
 SYSTEMCTL_BIN="$(command -v systemctl || echo /usr/bin/systemctl)"
 REBOOT_BIN="$(command -v reboot || echo /sbin/reboot)"
 SUDOERS_TMP="$(mktemp)"
 cat > "${SUDOERS_TMP}" <<EOF
-${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot, ${REBOOT_BIN}
+${TARGET_USER} ALL=(root) NOPASSWD: ${SYSTEMCTL_BIN} reboot, ${SYSTEMCTL_BIN} restart nixframe.service, ${REBOOT_BIN}
 EOF
 if command -v visudo >/dev/null 2>&1 && visudo -cf "${SUDOERS_TMP}" >/dev/null 2>&1; then
   install -m 0440 -o root -g root "${SUDOERS_TMP}" /etc/sudoers.d/nixframe-reboot

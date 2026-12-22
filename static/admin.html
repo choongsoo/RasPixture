@@ -1137,6 +1137,10 @@
     <div class="note" id="setup-pending-banner" style="display:none;margin-bottom:12px;margin-top:0;">
       First-Time Setup screen is visible on the Pi display. Tap <strong>Save</strong> once ready to launch the slideshow.
     </div>
+    <div class="note hidden" id="update-available-banner" style="margin-bottom:12px;margin-top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+      <div id="update-banner-text">A new NixFrame update is available on GitHub.</div>
+      <button class="btn btn-primary" type="button" style="padding:6px 12px;font-size:0.82rem;" onclick="jumpToSetting('updater')">Review &amp; Update</button>
+    </div>
     <div class="error-box" id="sync-error"></div>
 
     <!-- TAB 1: HOME / QUICK CONTROL -->
@@ -1362,6 +1366,14 @@
             <div class="row-body">
               <div class="row-title">Screen Schedule &amp; Power</div>
               <div class="row-sub" id="sub-power">--</div>
+            </div>
+            <span class="chevron">&#8250;</span>
+          </button>
+          <button class="menu-row" type="button" onclick="openSettingDetail('updater', 'Software Updates')">
+            <div class="row-icon ic-blue">&#8679;</div>
+            <div class="row-body">
+              <div class="row-title">Software Updates</div>
+              <div class="row-sub" id="sub-updater">--</div>
             </div>
             <span class="chevron">&#8250;</span>
           </button>
@@ -2019,6 +2031,86 @@
           </div>
         </div>
 
+        <!-- DETAIL: SOFTWARE UPDATES -->
+        <div id="detail-updater" class="setting-detail hidden">
+          <div class="section-label">Version &amp; Update Status</div>
+          <div class="group-card group-pad">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <div>
+                <div style="font-size:0.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.05em;">Installed Version</div>
+                <div style="font-size:1.02rem;font-weight:700;margin-top:2px;" id="upd-local-ver">--</div>
+                <div class="row-sub" id="upd-last-checked" style="margin-top:2px;">Not checked yet</div>
+              </div>
+              <div id="upd-status-pill"><span class="pill pill-ok">IDLE</span></div>
+            </div>
+            <div id="upd-status-msg" class="row-sub" style="white-space:normal;margin-bottom:10px;"></div>
+            <div id="upd-changelog-box" class="note hidden" style="margin-top:0;margin-bottom:12px;"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn" id="btn-upd-check" type="button" style="flex:1;">&#8635; Check for Updates</button>
+              <button class="btn btn-primary hidden" id="btn-upd-install" type="button" style="flex:1;">&#8679; Install Update Now</button>
+            </div>
+          </div>
+
+          <div class="section-label">GitHub Repository</div>
+          <div class="group-card">
+            <div class="field-row">
+              <label class="field-label" for="upd-repo">Public GitHub Repo (<code>owner/repo</code> or URL)</label>
+              <input type="text" id="upd-repo" placeholder="e.g. yourname/nixframe (auto-detects git origin if blank)" />
+            </div>
+            <div class="field-row">
+              <label class="field-label" for="upd-channel">Update Channel</label>
+              <select id="upd-channel">
+                <option value="branch">Branch (Latest Commits)</option>
+                <option value="releases">GitHub Releases (Stable Version Tags)</option>
+              </select>
+            </div>
+            <div class="field-row" id="upd-branch-row">
+              <label class="field-label" for="upd-branch">Branch to Track</label>
+              <input type="text" id="upd-branch" placeholder="main" />
+            </div>
+          </div>
+
+          <div class="section-label">Automatic Updates</div>
+          <div class="group-card">
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Check GitHub Automatically</div>
+                <div class="switch-hint">Periodically checks for newer commits or releases</div>
+              </div>
+              <span class="switch"><input type="checkbox" id="upd-auto-check" /><span class="slider"></span></span>
+            </label>
+            <div class="field-row">
+              <label class="field-label" for="upd-interval">Check Frequency</label>
+              <select id="upd-interval">
+                <option value="1">Every 1 hour</option>
+                <option value="6">Every 6 hours</option>
+                <option value="12">Every 12 hours</option>
+                <option value="24">Once a day</option>
+                <option value="168">Once a week</option>
+              </select>
+            </div>
+            <label class="switch-row">
+              <div>
+                <div class="switch-text">Install Updates Automatically</div>
+                <div class="switch-hint">Downloads, verifies, preserves data/config, and restarts automatically</div>
+              </div>
+              <span class="switch"><input type="checkbox" id="upd-auto-update" /><span class="slider"></span></span>
+            </label>
+            <div id="upd-window-row" class="hidden">
+              <label class="switch-row">
+                <div>
+                  <div class="switch-text">Only Auto-Update While Screen Is Asleep</div>
+                  <div class="switch-hint">Waits until scheduled sleep / screen off so playback isn't interrupted</div>
+                </div>
+                <span class="switch"><input type="checkbox" id="upd-window-only" /><span class="slider"></span></span>
+              </label>
+            </div>
+          </div>
+          <div class="note">
+            Updates download a verified GitHub archive, back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart NixFrame cleanly.
+          </div>
+        </div>
+
         <!-- DETAIL: SECURITY & ACCESS -->
         <div id="detail-security" class="setting-detail hidden">
           <div class="section-label">Change Admin Password</div>
@@ -2070,6 +2162,7 @@
             <input type="checkbox" id="sys-autorefresh" checked /> 2s Live
           </label>
           <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
+          <button class="btn" type="button" onclick="jumpToSetting('updater')">Updates</button>
           <a class="btn" href="/touch" target="_blank">Touch UI</a>
           <button class="btn btn-danger" id="btn-reboot-pi" type="button">Reboot Pi</button>
         </div>
@@ -2638,6 +2731,7 @@
         clock: "Clock & Date Overlay",
         calendar: "Calendar & Weather",
         power: "Screen Schedule & Power",
+        updater: "Software Updates",
         security: "Security & Access",
       };
       switchTab("settings");
@@ -2711,6 +2805,13 @@
         : `Always On (Schedule off) • ${$("dp-backend").value}`;
       $("sub-power").textContent = pwrSub;
       $("quick-sub-power").textContent = pwrSub;
+
+      const updRepo = $("upd-repo").value.trim();
+      const updAuto = $("upd-auto-update").checked ? "Auto-install on" : ($("upd-auto-check").checked ? "Auto-check on" : "Manual");
+      const updCh = $("upd-channel").value === "releases" ? "Releases" : ($("upd-branch").value.trim() || "main");
+      $("sub-updater").textContent = updRepo
+        ? `${updRepo} (${updCh}) • ${updAuto}`
+        : `${updCh} • ${updAuto}`;
 
       if (typeof isDefaultPw === "boolean") {
         $("sub-security").textContent = isDefaultPw ? "Default password active — tap to change" : "Custom admin password set";
@@ -2808,6 +2909,70 @@
       draftHolidaysCacheKey = key;
       draftHolidaysList = Array.isArray(data.holidays) ? data.holidays : [];
       if (previewOpen) pushDraftToPreview();
+    }
+
+    function updateUpdaterVisibility() {
+      $("upd-branch-row").classList.toggle("hidden", $("upd-channel").value === "releases");
+      $("upd-window-row").classList.toggle("hidden", !$("upd-auto-update").checked);
+    }
+
+    function renderUpdateStatusUI(upd) {
+      if (!upd || typeof upd !== "object") return;
+      const local = upd.local || {};
+      const verParts = [];
+      if (local.version) verParts.push(`v${String(local.version).replace(/^v/i, "")}`);
+      if (local.commit_short) verParts.push(`(${local.commit_short})`);
+      if (local.branch) verParts.push(`• ${local.branch}`);
+      $("upd-local-ver").textContent = verParts.join(" ") || "Unknown";
+
+      const repoLabel = upd.repo || local.detected_repo || "";
+      const checkedStr = upd.last_checked_at
+        ? `Last checked: ${new Date(upd.last_checked_at).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+        : "Not checked yet";
+      $("upd-last-checked").textContent = repoLabel ? `${repoLabel} • ${checkedStr}` : checkedStr;
+
+      const st = upd.status || "idle";
+      let pillHtml = '<span class="pill pill-ok">UP TO DATE</span>';
+      if (st === "checking" || st === "downloading" || st === "installing" || st === "restarting") {
+        pillHtml = `<span class="pill pill-warn">${escapeHtml(st.toUpperCase())}</span>`;
+      } else if (st === "error" || upd.last_error) {
+        pillHtml = '<span class="pill pill-err">ERROR</span>';
+      } else if (upd.update_available) {
+        pillHtml = '<span class="pill pill-warn">UPDATE AVAILABLE</span>';
+      } else if (st === "updated") {
+        pillHtml = '<span class="pill pill-ok">INSTALLED</span>';
+      }
+      $("upd-status-pill").innerHTML = pillHtml;
+      $("upd-status-msg").textContent = upd.last_error || upd.message || "";
+
+      const busy = ["checking", "downloading", "installing", "restarting"].includes(st);
+      $("btn-upd-check").disabled = busy;
+      $("btn-upd-install").disabled = busy;
+      $("btn-upd-install").classList.toggle("hidden", !upd.update_available || busy);
+
+      const banner = $("update-available-banner");
+      if (upd.update_available && upd.latest) {
+        banner.classList.remove("hidden");
+        const behind = upd.commits_behind > 1 ? ` (${upd.commits_behind} commits ahead)` : "";
+        $("update-banner-text").innerHTML =
+          `<strong>Update available:</strong> ${escapeHtml(upd.latest.display || "")}${escapeHtml(behind)}` +
+          (upd.latest.title ? ` — ${escapeHtml(upd.latest.title)}` : "");
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      const logBox = $("upd-changelog-box");
+      if (upd.update_available && upd.latest) {
+        const items = Array.isArray(upd.changelog) ? upd.changelog : [];
+        const lines = items.map((c) => `<div><code>${escapeHtml(c.sha || "")}</code> ${escapeHtml(c.message || "")}</div>`).join("");
+        const ghLink = upd.latest.html_url
+          ? `<div style="margin-top:6px;"><a href="${escapeAttr(upd.latest.html_url)}" target="_blank" style="color:#8ab4ff;">View on GitHub &#8599;</a></div>`
+          : "";
+        logBox.innerHTML = `<strong>Latest: ${escapeHtml(upd.latest.display || "")}</strong>${lines ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:3px;">${lines}</div>` : ""}${ghLink}`;
+        logBox.classList.remove("hidden");
+      } else {
+        logBox.classList.add("hidden");
+      }
     }
 
     function updateCalendarWeatherVisibility() {
@@ -2938,10 +3103,20 @@
       $("w-fc-humid").checked = Boolean(ff.humidity);
       $("w-fc-aqi").checked = Boolean(ff.air_quality);
 
+      const upd = cfg.updater || {};
+      $("upd-repo").value = upd.repo || "";
+      $("upd-channel").value = upd.channel || "branch";
+      $("upd-branch").value = upd.branch || "main";
+      $("upd-auto-check").checked = upd.auto_check !== false;
+      $("upd-interval").value = String(upd.check_interval_hours ?? 12);
+      $("upd-auto-update").checked = Boolean(upd.auto_update);
+      $("upd-window-only").checked = Boolean(upd.auto_update_window_only);
+
       renderDays();
       renderHolidayChips();
       updateSourceVisibility();
       updateCalendarWeatherVisibility();
+      updateUpdaterVisibility();
       updateCategorySummaries(cfg.auth ? Boolean(cfg.auth.is_default_password) : undefined);
     }
 
@@ -3003,6 +3178,9 @@
       }
       if (status.now_playing) {
         updateNowPlayingUI(status.now_playing);
+      }
+      if (status.update) {
+        renderUpdateStatusUI(status.update);
       }
       if (status.weather) {
         if (status.weather.snapshot) {
@@ -3200,6 +3378,15 @@
             air_quality: $("w-fc-aqi").checked,
           },
         },
+        updater: {
+          repo: $("upd-repo").value.trim(),
+          channel: $("upd-channel").value,
+          branch: $("upd-branch").value.trim() || "main",
+          auto_check: $("upd-auto-check").checked,
+          check_interval_hours: Number($("upd-interval").value),
+          auto_update: $("upd-auto-update").checked,
+          auto_update_window_only: $("upd-window-only").checked,
+        },
       };
     }
 
@@ -3319,6 +3506,71 @@
         }
       });
     });
+    ["upd-channel", "upd-auto-update"].forEach((id) => {
+      $(id).addEventListener("change", () => {
+        updateUpdaterVisibility();
+        updateCategorySummaries();
+      });
+    });
+
+    $("btn-upd-check").addEventListener("click", async () => {
+      $("upd-status-pill").innerHTML = '<span class="pill pill-warn">CHECKING</span>';
+      $("upd-status-msg").textContent = "Contacting GitHub...";
+      try {
+        const res = await apiFetch("/api/update/check", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo: $("upd-repo").value.trim(),
+            channel: $("upd-channel").value,
+            branch: $("upd-branch").value.trim() || "main",
+          }),
+        });
+        const data = await res.json();
+        renderUpdateStatusUI(data);
+        if (!res.ok || !data.ok) {
+          showToast(data.last_error || "Update check failed");
+        } else {
+          showToast(data.update_available ? "Update available on GitHub!" : "Already up to date");
+        }
+      } catch (err) {
+        showToast("Update check failed: " + err.message);
+      }
+    });
+
+    $("btn-upd-install").addEventListener("click", async () => {
+      if (!confirm("Download and install the latest update from GitHub? Your settings and photo cache will be preserved.")) {
+        return;
+      }
+      $("btn-upd-install").disabled = true;
+      $("btn-upd-check").disabled = true;
+      $("upd-status-pill").innerHTML = '<span class="pill pill-warn">INSTALLING</span>';
+      $("upd-status-msg").textContent = "Downloading and verifying update...";
+      try {
+        const res = await apiFetch("/api/update/install", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            repo: $("upd-repo").value.trim(),
+            channel: $("upd-channel").value,
+            branch: $("upd-branch").value.trim() || "main",
+          }),
+        });
+        const data = await res.json();
+        if (data.status) renderUpdateStatusUI(data.status);
+        if (!res.ok || !data.ok) {
+          showToast(data.error || "Update installation failed");
+          return;
+        }
+        showToast(data.message || "Update installed!");
+        if (data.restarting) {
+          setTimeout(() => location.reload(), 6500);
+        }
+      } catch (err) {
+        showToast("Update failed: " + err.message);
+      }
+    });
+
     $("settings-form").addEventListener("change", () => {
       applyNowStageAspectRatio();
       updateCategorySummaries();
@@ -3969,6 +4221,13 @@
       const ws = new WebSocket(`${proto}//${location.host}/ws`);
       ws.onmessage = async (ev) => {
         const msg = JSON.parse(ev.data);
+        if (msg.update) {
+          renderUpdateStatusUI(msg.update);
+        }
+        if (msg.type === "system_updating") {
+          showToast(msg.message || "Restarting after software update...");
+          setTimeout(() => location.reload(), 6500);
+        }
         if (msg.now_playing) {
           updateNowPlayingUI(msg.now_playing);
         }

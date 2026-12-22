@@ -30,6 +30,7 @@ from .sync import (
     NixplaySource,
 )
 from .system_info import RingBufferLogHandler, SystemMonitor, build_display_info, trigger_host_reboot
+from .updater import UpdateManager, trigger_service_restart
 from .weather import WeatherService
 
 logger = logging.getLogger("nixframe.server")
@@ -113,6 +114,7 @@ class NixFrameApp:
         self.monitor = SystemMonitor(self.data_dir)
         self.weather = WeatherService(self.data_dir / "weather_cache.json")
         self.holidays = HolidayService(self.data_dir / "holidays_cache.json")
+        self.updater = UpdateManager(self.base_dir, self.data_dir)
         self.log_handler = self._attach_log_handler()
 
         self.websockets: set[web.WebSocketResponse] = set()
@@ -121,6 +123,8 @@ class NixFrameApp:
         self.sync_lock = asyncio.Lock()
         self.weather_trigger = asyncio.Event()
         self.weather_lock = asyncio.Lock()
+        self.update_trigger = asyncio.Event()
+        self.update_lock = asyncio.Lock()
         self._weather_force_refresh = False
         self.sync_status: dict[str, Any] = {
             "state": "idle",
@@ -173,6 +177,9 @@ class NixFrameApp:
         app.router.add_post("/api/weather/refresh", self.handle_refresh_weather)
         app.router.add_post("/api/weather/test", self.handle_test_weather)
         app.router.add_get("/api/holidays", self.handle_get_holidays)
+        app.router.add_get("/api/update/status", self.handle_get_update_status)
+        app.router.add_post("/api/update/check", self.handle_check_update)
+        app.router.add_post("/api/update/install", self.handle_install_update)
         app.router.add_get("/api/system", self.handle_get_system)
         app.router.add_post("/api/system/reboot", self.handle_reboot)
         app.router.add_post("/api/logs/clear", self.handle_clear_logs)
@@ -203,6 +210,7 @@ class NixFrameApp:
         self._bg_tasks.append(asyncio.create_task(self._sync_loop()))
         self._bg_tasks.append(asyncio.create_task(self._power_loop()))
         self._bg_tasks.append(asyncio.create_task(self._weather_loop()))
+        self._bg_tasks.append(asyncio.create_task(self._updater_loop()))
 
     async def _on_cleanup(self, app: web.Application) -> None:
         for task in self._bg_tasks:
@@ -325,6 +333,91 @@ class NixFrameApp:
             await self.broadcast({"type": "holidays", "holidays": items})
         except Exception as exc:
             logger.debug("Holiday warmup skipped: %s", exc)
+
+    async def _updater_loop(self) -> None:
+        await asyncio.sleep(3.0)
+        while True:
+            cfg = self.config_store.get()
+            upd_cfg = cfg["updater"]
+            interval_secs = max(3600, min(168 * 3600, int(upd_cfg.get("check_interval_hours", 12)) * 3600))
+            if upd_cfg.get("auto_check") and self.updater.effective_repo(upd_cfg):
+                res = await self.run_update_check(upd_cfg)
+                if upd_cfg.get("auto_update") and res.get("update_available"):
+                    sleep_only = bool(upd_cfg.get("auto_update_window_only", False))
+                    screen_on = bool(self.power.status(cfg["display_power"]).get("is_on", True))
+                    if not sleep_only or not screen_on:
+                        logger.info("Auto-update triggered for %s", (res.get("latest") or {}).get("display"))
+                        try:
+                            await self.run_update_install(upd_cfg)
+                        except Exception as exc:
+                            logger.warning("Auto-update failed: %s", exc)
+            self.update_trigger.clear()
+            try:
+                await asyncio.wait_for(self.update_trigger.wait(), timeout=interval_secs)
+            except asyncio.TimeoutError:
+                pass
+
+    async def run_update_check(self, upd_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+        cfg = upd_cfg or self.config_store.get()["updater"]
+        if self.update_lock.locked():
+            return self.updater.status_payload(cfg)
+        async with self.update_lock:
+            res = await asyncio.to_thread(self.updater.check, cfg)
+            await self.broadcast({"type": "update", "update": res})
+            return res
+
+    async def run_update_install(self, upd_cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+        import os
+        import platform
+
+        cfg = upd_cfg or self.config_store.get()["updater"]
+        if self.update_lock.locked():
+            return {"ok": False, "error": "An update operation is already in progress.", "status": self.updater.status_payload(cfg)}
+
+        loop = asyncio.get_running_loop()
+
+        def _on_progress(snap: dict[str, Any]) -> None:
+            loop.call_soon_threadsafe(
+                lambda s=dict(snap): asyncio.create_task(self.broadcast({"type": "update", "update": s}))
+            )
+
+        async with self.update_lock:
+            result = await asyncio.to_thread(self.updater.install, cfg, _on_progress)
+            await self.broadcast({"type": "update", "update": result["status"]})
+
+            restarting = False
+            restart_msg = "Update installed! Restart NixFrame to load the new version."
+            if platform.system() == "Linux":
+                self.updater.state["status"] = "restarting"
+                self.updater.state["message"] = "Update installed! Restarting NixFrame..."
+                await self.broadcast(
+                    {
+                        "type": "system_updating",
+                        "message": "Update installed! Restarting NixFrame...",
+                        "update": self.updater.status_payload(cfg),
+                    }
+                )
+                restarting = True
+                restart_msg = "Update installed! Restarting NixFrame..."
+
+                async def _delayed_restart() -> None:
+                    await asyncio.sleep(0.9)
+                    ok, msg = await asyncio.to_thread(trigger_service_restart)
+                    if ok and "Exiting cleanly" in msg:
+                        os._exit(0)
+                    if not ok:
+                        logger.warning("Automatic restart after update unavailable: %s", msg)
+
+                asyncio.create_task(_delayed_restart())
+
+            return {
+                "ok": True,
+                "restarting": restarting,
+                "message": restart_msg,
+                "installed": result["installed"],
+                "deps_updated": result["deps_updated"],
+                "status": self.updater.status_payload(cfg),
+            }
 
     async def run_sync_once(self) -> dict[str, Any]:
         if self.sync_lock.locked():
@@ -468,6 +561,7 @@ class NixFrameApp:
             "sync": self.sync_status,
             "power": self.power.status(cfg["display_power"]),
             "weather": self.weather.state_payload(),
+            "update": self.updater.status_payload(cfg["updater"]),
             "now_playing": self.now_playing,
             "touch": self.monitor.detect_touch_display(),
             "display_info": self.effective_display_info(),
@@ -674,6 +768,13 @@ class NixFrameApp:
         if holidays_changed and updated["calendar"].get("holidays_enabled"):
             asyncio.create_task(self._warm_holidays_bg())
 
+        updater_changed = any(
+            prev["updater"].get(k) != updated["updater"].get(k)
+            for k in ("repo", "channel", "branch", "auto_check", "auto_update", "check_interval_hours")
+        )
+        if updater_changed and updated["updater"].get("auto_check") and self.updater.effective_repo(updated["updater"]):
+            self.update_trigger.set()
+
         await self.broadcast(
             {
                 "type": "display_update",
@@ -825,6 +926,48 @@ class NixFrameApp:
                 "available_religions": RELIGION_LABELS,
             }
         )
+
+    async def handle_get_update_status(self, request: web.Request) -> web.Response:
+        upd_cfg = self.config_store.get()["updater"]
+        return web.json_response(self.updater.status_payload(upd_cfg))
+
+    async def handle_check_update(self, request: web.Request) -> web.Response:
+        cur = self.config_store.get()["updater"]
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        effective = {
+            **cur,
+            "repo": str(body.get("repo") if body.get("repo") is not None else cur["repo"]).strip(),
+            "channel": str(body.get("channel") or cur["channel"]),
+            "branch": str(body.get("branch") or cur["branch"]).strip() or "main",
+        }
+        res = await self.run_update_check(effective)
+        ok = res.get("last_error") is None
+        return web.json_response({"ok": ok, **res}, status=200 if ok else 400)
+
+    async def handle_install_update(self, request: web.Request) -> web.Response:
+        cur = self.config_store.get()["updater"]
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        effective = {
+            **cur,
+            "repo": str(body.get("repo") if body.get("repo") is not None else cur["repo"]).strip(),
+            "channel": str(body.get("channel") or cur["channel"]),
+            "branch": str(body.get("branch") or cur["branch"]).strip() or "main",
+        }
+        try:
+            res = await self.run_update_install(effective)
+            return web.json_response(res, status=200 if res.get("ok") else 409)
+        except Exception as exc:
+            logger.warning("Software update install failed: %s", exc)
+            return web.json_response(
+                {"ok": False, "error": str(exc), "status": self.updater.status_payload(effective)},
+                status=400,
+            )
 
     async def handle_test_weather(self, request: web.Request) -> web.Response:
         body = await request.json()

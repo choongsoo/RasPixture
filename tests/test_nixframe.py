@@ -30,6 +30,7 @@ from nixframe.power import is_schedule_active
 from nixframe.server import NixFrameApp, auth_middleware
 from nixframe.sync import NixplayClient, NixplaySource, _effective_target_size
 from nixframe.system_info import RingBufferLogHandler, SystemMonitor, build_display_info, detect_display_info, detect_touch_display
+from nixframe.updater import UpdateManager, is_newer_version, normalize_github_repo
 from nixframe.weather import WeatherService, classify_us_aqi, map_metno_symbol, map_wmo_code
 
 
@@ -149,6 +150,28 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(cw["weather"]["current_fields"]["air_quality"])
             self.assertTrue(cw["weather"]["forecast_fields"]["humidity"])
             self.assertTrue(cw["weather"]["forecast_fields"]["air_quality"])
+
+            # Updater config sanitization and clamping
+            store.update(
+                {
+                    "updater": {
+                        "repo": "  owner/nixframe  ",
+                        "channel": "releases",
+                        "branch": "../bad",
+                        "auto_check": True,
+                        "auto_update": True,
+                        "check_interval_hours": 500,
+                        "auto_update_window_only": True,
+                    }
+                }
+            )
+            upd = store.get()["updater"]
+            self.assertEqual(upd["repo"], "owner/nixframe")
+            self.assertEqual(upd["channel"], "releases")
+            self.assertEqual(upd["branch"], "main")
+            self.assertEqual(upd["check_interval_hours"], 168)
+            self.assertTrue(upd["auto_update"])
+            self.assertTrue(upd["auto_update_window_only"])
 
 
 class CacheTests(unittest.TestCase):
@@ -688,6 +711,137 @@ class HolidayServiceTests(unittest.TestCase):
             self.assertEqual(mock_session.get.call_count, 1)
 
 
+class UpdaterTests(unittest.TestCase):
+    def _build_tar_bytes(self, files: dict[str, bytes]) -> bytes:
+        import tarfile
+
+        buf = BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for rel, data in files.items():
+                info = tarfile.TarInfo(name=rel)
+                info.size = len(data)
+                tf.addfile(info, BytesIO(data))
+        return buf.getvalue()
+
+    def test_repo_normalization_and_semver(self) -> None:
+        self.assertEqual(normalize_github_repo("alice/nixframe"), "alice/nixframe")
+        self.assertEqual(normalize_github_repo("https://github.com/alice/nixframe.git"), "alice/nixframe")
+        self.assertEqual(normalize_github_repo("git@github.com:alice/nixframe.git"), "alice/nixframe")
+        self.assertEqual(normalize_github_repo("not-a-repo"), "")
+
+        self.assertTrue(is_newer_version("v1.10.0", "v1.2.0"))
+        self.assertFalse(is_newer_version("v1.2.0", "1.2.0"))
+        self.assertFalse(is_newer_version("v1.1.9", "v1.2.0"))
+
+    def test_github_check_install_preserve_data_and_rollback(self) -> None:
+        from unittest.mock import MagicMock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "app"
+            data_dir = base / "data"
+            (base / "nixframe").mkdir(parents=True)
+            (base / "static").mkdir(parents=True)
+            (base / "deploy").mkdir(parents=True)
+            data_dir.mkdir(parents=True)
+
+            (base / "main.py").write_text("# old main\n", encoding="utf-8")
+            (base / "requirements.txt").write_text("aiohttp>=3.9,<4\n", encoding="utf-8")
+            (base / "nixframe" / "__init__.py").write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+            (base / "nixframe" / "server.py").write_text("VERSION = 'old'\n", encoding="utf-8")
+            (base / "static" / "admin.html").write_text("<html>old</html>", encoding="utf-8")
+            (base / "deploy" / "launch_kiosk.sh").write_text("#!/bin/bash\necho custom-kiosk\n", encoding="utf-8")
+            (data_dir / "config.json").write_text('{"keep": true}', encoding="utf-8")
+
+            good_tar = self._build_tar_bytes(
+                {
+                    "alice-nixframe-abc1234/main.py": b"# new main\n",
+                    "alice-nixframe-abc1234/requirements.txt": b"aiohttp>=3.9,<4\n",
+                    "alice-nixframe-abc1234/nixframe/__init__.py": b'__version__ = "1.1.0"\n',
+                    "alice-nixframe-abc1234/nixframe/server.py": b"VERSION = 'new'\n",
+                    "alice-nixframe-abc1234/static/admin.html": b"<html>new</html>",
+                    "alice-nixframe-abc1234/deploy/setup_pi.sh": b"#!/bin/bash\n",
+                }
+            )
+            bad_tar = self._build_tar_bytes(
+                {
+                    "alice-nixframe-bad9999/main.py": b"# broken\n",
+                    "alice-nixframe-bad9999/requirements.txt": b"aiohttp>=3.9,<4\n",
+                    "alice-nixframe-bad9999/nixframe/__init__.py": b"",
+                    "alice-nixframe-bad9999/nixframe/server.py": b"raise RuntimeError('broken import')\n",
+                    "alice-nixframe-bad9999/static/admin.html": b"<html>broken</html>",
+                }
+            )
+            traversal_tar = self._build_tar_bytes({"../escape.txt": b"nope"})
+
+            mock_session = MagicMock()
+            mock_session.headers = {}
+            active_tar = {"bytes": good_tar}
+
+            def _fake_get(url, stream=False, timeout=20, headers=None):
+                resp = MagicMock(status_code=200, headers={})
+                if "/commits/main" in url:
+                    resp.json.return_value = {
+                        "sha": "abc1234567890abcdef1234567890abcdef12345",
+                        "html_url": "https://github.com/alice/nixframe/commit/abc1234",
+                        "commit": {
+                            "message": "Add awesome feature\nMore details",
+                            "committer": {"date": "2026-12-22T10:00:00Z"},
+                        },
+                    }
+                elif "/releases/latest" in url:
+                    resp.json.return_value = {
+                        "tag_name": "v1.2.0",
+                        "name": "v1.2.0 Release",
+                        "body": "- Feature A\n- Fix B",
+                        "published_at": "2026-12-22T10:00:00Z",
+                        "html_url": "https://github.com/alice/nixframe/releases/tag/v1.2.0",
+                        "tarball_url": "https://api.github.com/repos/alice/nixframe/tarball/v1.2.0",
+                    }
+                elif "/tarball/" in url:
+                    resp.iter_content.return_value = [active_tar["bytes"]]
+                return resp
+
+            mock_session.get.side_effect = _fake_get
+            mgr = UpdateManager(base, data_dir, session=mock_session)
+
+            # Branch channel check
+            chk = mgr.check({"repo": "alice/nixframe", "channel": "branch", "branch": "main"})
+            self.assertTrue(chk["update_available"])
+            self.assertEqual(chk["latest"]["commit_short"], "abc1234")
+            self.assertEqual(chk["latest"]["title"], "Add awesome feature")
+
+            # Releases channel check
+            rel_chk = mgr.check({"repo": "alice/nixframe", "channel": "releases", "branch": "main"})
+            self.assertTrue(rel_chk["update_available"])
+            self.assertEqual(rel_chk["latest"]["tag"], "v1.2.0")
+
+            # Install succeeds, preserves data/config.json and deploy/launch_kiosk.sh, writes version.json
+            inst = mgr.install(
+                {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                run_pip=False,
+                run_smoke_check=True,
+            )
+            self.assertTrue(inst["ok"])
+            self.assertEqual((base / "nixframe" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
+            self.assertEqual((data_dir / "config.json").read_text(encoding="utf-8"), '{"keep": true}')
+            self.assertIn("custom-kiosk", (base / "deploy" / "launch_kiosk.sh").read_text(encoding="utf-8"))
+            self.assertTrue((data_dir / "version.json").is_file())
+            self.assertFalse(mgr.check({"repo": "alice/nixframe", "channel": "branch", "branch": "main"})["update_available"])
+
+            # Path traversal archive is rejected without modifying code
+            active_tar["bytes"] = traversal_tar
+            with self.assertRaises(RuntimeError) as trav_ctx:
+                mgr.install({"repo": "alice/nixframe", "channel": "releases"}, run_pip=False, run_smoke_check=True)
+            self.assertIn("Unsafe path", str(trav_ctx.exception))
+
+            # Broken code fails smoke check and automatically rolls back to previous working code
+            active_tar["bytes"] = bad_tar
+            with self.assertRaises(RuntimeError) as bad_ctx:
+                mgr.install({"repo": "alice/nixframe", "channel": "releases"}, run_pip=False, run_smoke_check=True)
+            self.assertIn("health check failed", str(bad_ctx.exception))
+            self.assertEqual((base / "nixframe" / "server.py").read_text(encoding="utf-8"), "VERSION = 'new'\n")
+
+
 class FakeJsonReq:
     def __init__(self, payload: dict, cookies: dict | None = None, app=None, path: str = "/"):
         self._payload = payload
@@ -1063,6 +1217,60 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Culture Day", hol_names)
         self.assertIn("Diwali", hol_names)
         self.assertIn("Lunar New Year", hol_names)
+
+        # Updater endpoints require auth and work cleanly when mocked
+        unauth_upd = await auth_middleware(
+            make_mocked_request("GET", "/api/update/status", app=self.app),
+            self.nf.handle_get_update_status,
+        )
+        self.assertEqual(unauth_upd.status, 401)
+
+        fake_upd_status = {
+            "status": "idle",
+            "message": "Update available: main@deadbee",
+            "last_checked_at": "2026-12-22T10:00:00+00:00",
+            "last_error": None,
+            "repo": "alice/nixframe",
+            "channel": "branch",
+            "branch": "main",
+            "update_available": True,
+            "latest": {"display": "main@deadbee", "commit": "deadbeef", "title": "New release"},
+            "changelog": [{"sha": "deadbee", "message": "New release"}],
+            "commits_behind": 1,
+            "restart_required": False,
+            "local": {"version": "1.0.0", "commit_short": "1111111"},
+        }
+        with patch.object(self.nf.updater, "check", return_value=fake_upd_status):
+            chk_res = await auth_middleware(
+                FakeJsonReq(
+                    {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                    cookies={SESSION_COOKIE_NAME: cookie_val},
+                    app=self.app,
+                    path="/api/update/check",
+                ),  # type: ignore[arg-type]
+                self.nf.handle_check_update,
+            )
+            self.assertEqual(chk_res.status, 200)
+            self.assertTrue(json.loads(chk_res.text)["update_available"])
+
+        with patch("platform.system", return_value="Darwin"), patch.object(
+            self.nf.updater,
+            "install",
+            return_value={"ok": True, "installed": {"commit": "deadbeef"}, "deps_updated": False, "status": {**fake_upd_status, "status": "updated", "update_available": False}},
+        ):
+            inst_res = await auth_middleware(
+                FakeJsonReq(
+                    {"repo": "alice/nixframe", "channel": "branch", "branch": "main"},
+                    cookies={SESSION_COOKIE_NAME: cookie_val},
+                    app=self.app,
+                    path="/api/update/install",
+                ),  # type: ignore[arg-type]
+                self.nf.handle_install_update,
+            )
+            self.assertEqual(inst_res.status, 200)
+            inst_data = json.loads(inst_res.text)
+            self.assertTrue(inst_data["ok"])
+            self.assertFalse(inst_data["restarting"])
 
     async def test_sync_progress_cb_and_album_switch(self):
         from unittest.mock import AsyncMock, patch

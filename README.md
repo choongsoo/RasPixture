@@ -1,136 +1,210 @@
-# NixFrame — Raspberry Pi 4 Photo & Video Frame Client
+# NixFrame — Self-Hosted Digital Photo & Video Frame for Raspberry Pi
 
-A lightweight, self-contained digital photo (and video) frame client designed for a **headless Raspberry Pi 4**—display only, with no keyboard, mouse, or touchscreen attached.
+**NixFrame** is a lightweight, self-contained digital photo and video frame built for **Raspberry Pi 4** (and testable locally on macOS or Linux). Designed for headless, keyboardless operation, it boots straight into a fullscreen Wayland kiosk slideshow while giving you a mobile-first **Web UI** (plus an optional **Touchscreen UI**) to manage everything from your phone or computer.
 
 ---
 
 ## Features
 
-- **Auto-Boot Kiosk Mode:** Launches fullscreen at boot into your configured slideshow—or, on first boot, shows a **First-Time Setup** screen with the remote Web UI URLs (`http://<hostname>.local:8420` based on your Pi's configured hostname, e.g., `http://nixframe.local:8420`, plus its LAN IP).
-- **Optional Touch Display UI:** If Raspberry Pi detects a connected touch screen (via Linux input capabilities), NixFrame automatically offers **Configure on This Screen** during setup and enables an on-screen tap overlay during playback to pause/skip, open full touch-friendly Settings (`/touch` with a built-in on-screen keyboard), or reboot the Pi—while keeping the remote Web UI available.
-- **Mobile-First Remote Web UI:** Password-protected settings organized into clean mobile-style categories (**Frame**, **Gallery**, **Settings**, **System**), accessible from any phone or computer on your network, with slideshow gallery browsing, jump-to-slide control, and Raspberry Pi reboot support. Default password is **`nixframe`**.
-- **Photo & Video Sources:**
-  - **Nixplay Cloud Account:** Connects to Nixplay (`/v3/playlists` + `/v3/playlists/{id}/slides`), rate-limits downloads cleanly, fails fast on errors, and caches media locally for offline playback.
-  - **Local Folder:** Reads photos & videos (`.jpg`, `.png`, `.webp`, `.mp4`, `.m4v`, `.webm`, `.mov`) from a local directory (e.g., synced via `rclone` or Syncthing).
-  - **Demo Mode:** Generates sample images in multiple aspect ratios for quick testing.
-- **Slideshow, Fit Modes & Video Volume:** 9 GPU-accelerated transitions (`crossfade`, `ken-burns`, `slide-left/right/up`, `zoom-in/out`, `blur`, `flip`, `random`), 3 aspect-ratio fit modes (`blur-fill`, `contain`, `cover`), and video playback with configurable volume (`0–100%`).
-- **Clock & Date Overlay:** Independent time/date toggles with 4 visual styles (`Minimal`, `Frosted Pill`, `Editorial`, `Bold`) and 5 placements.
-- **Monthly Calendar & Weather Panel:** Optional monthly calendar taking a configurable percentage (`15–50%`) of the screen (left/right in landscape, top/bottom in portrait) with custom font, size, weight, style, week start (Sunday/Monday), and colors. When enabled, Weather can share the panel with free, open-source sources (`Open-Meteo`, `MET Norway`, `NOAA / NWS`, or `wttr.in` — no API keys required), 1–4 hour refresh intervals, selectable current & up to 7-day forecast metrics (icons, conditions, temperatures, high/low, wind, humidity, and US AQI).
-- **Time-Based Screen Power & Telemetry:** Schedule HDMI sleep/wake (`wlr-randr`, `ddcutil`, `cec-client`, or software blanking) and monitor real-time CPU, RAM, storage, thermals, and program logs.
+- **Auto-Boot Headless Kiosk:** Boots straight into your slideshow with zero keyboard or mouse required. On first boot, the display shows a **First-Time Setup** screen with your local network URL (`http://<hostname>.local:8420` and LAN IP).
+- **Flexible Photo & Video Sources:**
+  - **Nixplay Cloud Account:** Syncs playlists/albums locally (photos & videos) with polite rate limiting and offline playback.
+  - **Local Folder:** Displays images (`.jpg`, `.png`, `.webp`, `.bmp`) and videos (`.mp4`, `.m4v`, `.webm`, `.mov`) from any local folder—great with `rclone`, Syncthing, Samba, or a USB drive.
+  - **Demo Mode:** Generates multi-aspect-ratio sample artwork so you can test transitions, fit modes, and layouts immediately.
+- **Slideshow Gallery & Remote Control:** Browse thumbnails of all items currently selected for the slideshow, filter/search photos & videos, see which slide is **LIVE** on the frame, preview full-screen, and tap **Show on Frame** to jump directly to any item.
+- **Independent Calendar, Weather & Panel Date/Time:**
+  - Enable **Monthly Calendar**, **Weather**, or both independently in a shared side panel (Left/Right in landscape) or top/bottom band (Top/Bottom in portrait) taking `15–50%` of the display.
+  - Optional **Date & Time** block inside the same panel whenever Calendar or Weather is active.
+  - Full typography & color customization (font family, size, weight, style, text/accent/holiday/background colors, opacity, week start Sunday/Monday, week numbers).
+  - **Holiday Highlighting:** Highlight public holidays from **23 countries** (multi-select) and **6 religious/cultural traditions** (Christian, Islamic, Jewish, Hindu, Buddhist, Lunar/East Asian) with optional monthly holiday names beneath the calendar.
+  - **Free, Keyless Weather:** Choose from **Open-Meteo** (recommended, global + Air Quality), **MET Norway / Yr**, **NOAA / NWS** (US), or **wttr.in**, with 1–4 hour refresh intervals, per-metric toggles (icons, condition, current temp, H/L, wind, humidity, US AQI), and an auto-scaling 1–7 day forecast.
+- **Interactive Live Preview Studio (No Save Required):** Experiment freely with settings before saving. Automatically detects the host display's aspect ratio (and lets you test `16:9`, `16:10`, `4:3`, `3:2`, `5:4`, `21:9`, `1:1` in **Landscape** or **Portrait**) with live Quick Tweaks and a clear **Unsaved Changes** banner until you click **Save**.
+- **Transitions, Fit Modes & Orientation:** 9 GPU-accelerated transitions (`crossfade`, `ken-burns`, `slide-left/right/up`, `zoom-in/out`, `blur`, `flip`, `random`), 3 aspect-ratio fit modes (`blur-fill`, `contain`, `cover`), 0°/90°/180°/270° rotation, video volume control, and independent overlay Clock & Date styles.
+- **Automatic & Manual GitHub Updates:** Check a public GitHub repository for new commits or releases directly from the Web UI, inspect changelogs, and install updates safely—preserving your `data/` and `.venv/`, running a health check with automatic rollback on error, and restarting NixFrame cleanly.
+- **Display Power Scheduling & Telemetry:** Automatically sleep/wake the HDMI monitor (`wlr-randr`, `ddcutil`, `cec-client`, or software blanking) on a weekly schedule, monitor real-time CPU, RAM, disk, temperature, and live diagnostic logs, and reboot the Pi remotely.
+- **Optional Touchscreen UI (`/touch`):** Automatically detects Linux touchscreen hardware, enabling tap-to-control playback overlays and a touch-friendly settings view with a built-in on-screen keyboard.
 
 ---
 
-## Part 1: Prepare the Raspberry Pi 4 (From Scratch)
+## Installation
 
-### Hardware Needed
+### Option 1: Raspberry Pi 4 (Recommended Production Setup)
+
+#### Hardware Needed
 - **Raspberry Pi 4 Model B** (2 GB or 4 GB RAM recommended)
-- **microSD card** (32 GB or 64 GB **High-Endurance** recommended for 24/7 operation)
+- **microSD card** (32 GB or 64 GB **High-Endurance** recommended for 24/7 use)
 - **Official 5.1V / 3A USB-C power supply**
 - **Micro-HDMI to HDMI cable** connected to your monitor or TV
-- Optional: Passive aluminum heatsink case
+- Optional: Passive heatsink case or USB/DSI touchscreen
 
-### Step 1: Flash Raspberry Pi OS
-1. Download and open **Raspberry Pi Imager** on your Mac or PC.
-2. Select:
+#### Step 1: Flash Raspberry Pi OS
+1. Open **Raspberry Pi Imager** on your computer.
+2. Choose:
    - **Device:** `Raspberry Pi 4`
-   - **Operating System:** **Raspberry Pi OS (64-bit)** *(the standard **Desktop** edition — Bookworm or newer, NOT Lite, since Chromium kiosk uses Wayland/Desktop)*
+   - **OS:** **Raspberry Pi OS (64-bit) Desktop** *(Bookworm or newer — do NOT use Lite, as Chromium kiosk requires the Wayland desktop)*
    - **Storage:** Your microSD card
-3. Click **Next** and choose **Edit Settings** (OS Customisation):
-   - **Hostname:** Choose any hostname you like (this is configurable and determines your Web UI address `http://<hostname>.local:8420`—for example, setting `nixframe` gives `http://nixframe.local:8420`)
-   - **Username & Password:** e.g. `pi` and a strong SSH password
-   - **Wireless LAN:** Enter your Wi-Fi SSID, password, and country *(or plug in Ethernet)*
-   - **Services tab:** Enable **SSH** (`Use password authentication` or your SSH public key) so you can configure the Pi remotely without plugging in a keyboard or mouse.
-4. Flash the card, insert it into the Raspberry Pi 4, connect the HDMI display, and plug in power.
-5. Wait ~1–2 minutes for first boot to finish.
+3. Click **Edit Settings** (OS Customisation):
+   - **Hostname:** Choose any hostname (e.g., `nixframe` → your Web UI will be at `http://nixframe.local:8420`)
+   - **Username & Password:** e.g., `pi` + a strong SSH password
+   - **Wireless LAN:** Configure your Wi-Fi credentials & country *(or connect Ethernet)*
+   - **Services:** Enable **SSH** so you can install NixFrame without a keyboard or mouse
+4. Flash the card, insert it into the Pi, connect HDMI and power, and wait ~1–2 minutes for first boot.
 
----
-
-## Part 2: Install NixFrame & Enable Automatic Boot
-
-From your Mac or PC, connect to the Pi over SSH using your chosen `<hostname>` (examples below use `nixframe` as the hostname):
-
-### Step 2: Copy the Program onto the Raspberry Pi
-**Option A — Copy directly from your Mac/PC via `rsync` or `scp`:**
+#### Step 2: Get NixFrame onto the Pi
+Connect over SSH and clone from GitHub:
 ```bash
-rsync -av --exclude data --exclude .venv --exclude __pycache__ \
-  /path/to/nixplay/ pi@<hostname>.local:~/nixplay/
-# Example with hostname "nixframe":
-# rsync -av --exclude data --exclude .venv --exclude __pycache__ /path/to/nixplay/ pi@nixframe.local:~/nixplay/
-```
-
-**Option B — Clone from Git on the Pi over SSH:**
-```bash
-ssh pi@<hostname>.local   # e.g., ssh pi@nixframe.local
+ssh pi@<hostname>.local
 sudo apt-get update && sudo apt-get install -y git
-git clone <your-git-repo-url> ~/nixplay
-cd ~/nixplay
-# Optional: switch to the video branch if using album video playback
-# git checkout video
+git clone https://github.com/<owner>/<repo>.git ~/nixframe
+cd ~/nixframe
 ```
+*(Or copy a local folder over with `rsync -av --exclude data --exclude .venv --exclude __pycache__ ./ pi@<hostname>.local:~/nixframe/`.)*
 
-### Step 3: Run the Automated Setup Script
-SSH into the Pi (if not already connected) and run [deploy/setup_pi.sh](file:///Users/clee/Downloads/nixplay/deploy/setup_pi.sh):
-
+#### Step 3: Run the Automated Setup Script
 ```bash
-ssh pi@<hostname>.local   # e.g., ssh pi@nixframe.local
-cd ~/nixplay
+cd ~/nixframe
 sudo bash deploy/setup_pi.sh
 sudo reboot
 ```
 
-*(By default, `setup_pi.sh` keeps the hostname you chose when installing Raspberry Pi OS. If you ever want to change it during setup, pass `sudo HOSTNAME_LOCAL=myframe bash deploy/setup_pi.sh`, or change it later with `sudo hostnamectl set-hostname <new-name>` / `server.hostname` in `data/config.json`.)*
+> **Tip:** `setup_pi.sh` keeps your OS hostname by default. To override it during setup, run `sudo HOSTNAME_LOCAL=myframe bash deploy/setup_pi.sh`.
 
-### What `deploy/setup_pi.sh` Configures for Auto-Boot
-1. **System packages:** Installs `python3-venv`, `avahi-daemon` (mDNS for `<hostname>.local`), `wlr-randr` (Wayland HDMI power control), `chromium`, `curl`, and `wtype` (Wayland cursor hiding).
-2. **Hostname & mDNS:** Enables `avahi-daemon` so the Web UI is reachable at `http://<hostname>.local:8420` (for example, `http://nixframe.local:8420`), keeping the hostname configured during OS installation unless overridden.
-3. **Desktop Autologin:** Runs `raspi-config nonint do_boot_behaviour B4` so the Pi boots straight into the Wayland desktop with no keyboard or mouse needed.
-4. **Python Environment & `systemd` Service:** Copies NixFrame to `/opt/nixframe`, creates `/opt/nixframe/.venv`, installs `requirements.txt`, and enables [nixframe.service](file:///Users/clee/Downloads/nixplay/deploy/nixframe.service) to start `main.py` automatically on every boot (and restart if it ever exits).
-5. **Kiosk Autostart & Cursor Hiding:** Creates `/opt/nixframe/deploy/launch_kiosk.sh` and registers it in `~/.config/labwc/autostart` along with a `HideCursor` + `WarpCursor` binding in `~/.config/labwc/rc.xml`. On login, it waits for `http://127.0.0.1:8420/api/display/state` to respond, triggers `wtype` to hide/park the cursor, and launches Chromium in fullscreen `--kiosk` mode at `/display` with `--password-store=basic` (so autologin never pops up a keyring authentication prompt) and `--autoplay-policy=no-user-gesture-required` (so video audio works automatically).
+#### What `deploy/setup_pi.sh` Configures
+1. Installs `python3-venv`, `avahi-daemon` (`.local` mDNS), `wlr-randr`, `chromium`, `curl`, and `wtype`.
+2. Enables desktop autologin (`raspi-config nonint do_boot_behaviour B4`).
+3. Copies NixFrame to `/opt/nixframe`, creates `/opt/nixframe/.venv`, installs `requirements.txt`, and enables `nixframe.service` (`systemd`, `Restart=always`).
+4. Grants passwordless `sudo` specifically for `systemctl reboot`, `systemctl restart nixframe.service`, and `reboot` so Web UI reboots and software updates work cleanly.
+5. Configures Wayland (`labwc`) autostart and cursor hiding (`HideCursor` + `WarpCursor`), launching Chromium in `--kiosk` mode at `http://127.0.0.1:8420/display` with `--password-store=basic` and `--autoplay-policy=no-user-gesture-required`.
 
-> **Optional display power tools:** If your monitor supports hardware DDC/CI sleep or your TV uses HDMI-CEC instead of Wayland `wlr-randr`, install `sudo apt-get install -y ddcutil` (and add your user to the `i2c` group) or `sudo apt-get install -y cec-utils`, then select that backend in **Settings › Screen Schedule & Power**.
-
----
-
-## Part 3: First-Time Remote Setup
-
-1. After `sudo reboot`, the HDMI display automatically shows the **First-Time Setup** screen with its remote access URLs (e.g., `http://<hostname>.local:8420`—such as `http://nixframe.local:8420`—and its LAN IP).
-2. Open that URL in a browser on your phone or laptop.
-3. Sign in with the default admin password: **`nixframe`**.
-4. Open **Settings**:
-   - **Security & Access:** Change the default admin password.
-   - **Photo & Video Source:** Select **Nixplay**, **Local Folder**, or **Demo**, enter your credentials, and tap **Test Nixplay Login & List Playlists**.
-   - **Sync & Filtering / Slideshow / Video / Clock / Screen Schedule:** Customize as desired.
-5. Tap **Save** in the top bar—the Pi display immediately transitions from the setup screen into your slideshow, and every future reboot will boot straight into your configured slideshow.
+> **Optional hardware power backends:** Install `sudo apt-get install -y ddcutil` (and add your user to the `i2c` group) for monitor DDC/CI sleep, or `sudo apt-get install -y cec-utils` for TV HDMI-CEC sleep, then choose the backend in **Settings › Screen Schedule & Power**.
 
 ---
 
-## Part 4: Testing Locally on Mac / Linux
+### Option 2: Run Locally on Mac or Linux (Testing / Development)
 
 ```bash
+git clone https://github.com/<owner>/<repo>.git
+cd nixframe
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 python3 main.py
 ```
 
-- **Remote Control Web UI:** `http://localhost:8420` (default password: `nixframe`)
-- **Fullscreen Slideshow View:** `http://localhost:8420/display` (or `/display?preview=1` to bypass the first-boot screen; press `Space` or `→` to advance manually)
-- **Run Tests:**
+- **Web Control UI:** `http://localhost:8420` (default password: **`nixframe`**)
+- **Fullscreen Display View:** `http://localhost:8420/display` (or `/display?preview=1` to bypass the first-time setup screen; press `Space` / `→` / `←` to step slides)
+- **Simulate Touch UI on Desktop:** `http://localhost:8420/display?touch=1` or `http://localhost:8420/touch?touch=1`
+- **Run Automated Tests:**
   ```bash
   python3 -m unittest discover -s tests -v
   ```
 
 ---
 
-## Maintenance & Troubleshooting on the Pi
+## How to Use NixFrame
 
+### First-Time Setup & Login
+1. After booting the Pi, the monitor displays the **First-Time Setup** screen with your Web UI addresses (e.g., `http://nixframe.local:8420` and its LAN IP).
+2. Open that URL from any phone or computer on the same network.
+3. Log in with the default admin password: **`nixframe`**. *(Admin sessions automatically sign out after 5 minutes of inactivity for security.)*
+4. Configure your photo source, display options, and change the default password, then tap **Save**. The Pi display immediately switches from the setup screen into your slideshow.
+
+---
+
+### Web UI Navigation
+
+#### 1. Frame Tab (Home)
+- **Quick Actions:** Trigger **Sync Now**, toggle **Screen On / Off**, or open the **Live Display Preview Studio**.
+- **Status Cards:** Tap **Playlist / Cached** to jump straight to the Gallery; check current power state, last sync time, and network URL.
+- **Live Frame View:** Shows what is currently displayed on the monitor in real time (matched to your display's aspect ratio) with **Prev / Next** remote skip controls.
+
+#### 2. Gallery Tab
+- View a fast thumbnail grid of every photo and video currently selected for your slideshow (respecting your active source, recent-N limit, sort order, and video filter).
+- Highlights the slide currently playing on the frame with a **`LIVE`** badge.
+- Search by title, filename, or date, and filter by **All / Photos / Videos**.
+- Tap any tile to open the **Full-Screen Lightbox** (with keyboard/swipe navigation, video playback, dimensions/date info, and a **Show on Frame** button that jumps the live display directly to that slide).
+
+#### 3. Interactive Live Display Preview Studio
+- Tap **Preview** in the top bar (or **Preview Draft** on the unsaved-changes banner) at any time to play with slideshow, clock, calendar, holiday, and weather settings **without saving**.
+- **Unsaved Draft Protection:** Whenever you make edits, a clear amber banner reminds you that changes are temporary and not permanent until you click **Save** (with one-tap **Preview Draft**, **Discard**, and **Save**).
+- **Aspect Ratios & Orientation:** Automatically uses your display's **Detected** aspect ratio, and lets you test `16:9`, `16:10`, `4:3`, `3:2`, `5:4`, `21:9`, and `1:1` in both **Landscape** and **Portrait**.
+- **Quick Tweak Drawer:** Toggle and adjust fit mode, transitions, captions, clock/date, panel size/position/fonts/colors, holidays, and weather fields side-by-side with live instant feedback.
+
+#### 4. Settings Tab
+- **Photo & Video Source:** Choose between **Demo Art**, **Nixplay Cloud Account** (with **Test Nixplay Login & List Playlists** and optional session cookie/token fallback), or **Local Folder**.
+- **Sync & Filtering:** Set sync frequency (1h–24h), polite download rate limit, item count limit (Recent 25–500 or All), and playback order (`Newest`, `Oldest`, `Shuffle`, `Album order`).
+- **Slideshow & Transitions:** View your **Detected Display Aspect Ratio**, set slide duration, transition effect & speed, monitor rotation (`0°`, `90°`, `180°`, `270°`), aspect-ratio fit mode (`Blur Fill`, `Fit / Letterbox`, `Fill / Crop`), background color, and photo captions.
+- **Video & Audio:** Enable/disable album videos and adjust playback volume (`0–100%`).
+- **Clock & Date Overlay:** Floating clock/date directly over photos with independent toggles, 4 styles (`Minimal`, `Frosted Pill`, `Editorial`, `Bold`), 5 placements, and 12h/24h & date formats.
+- **Calendar & Weather:**
+  - Enable **Monthly Calendar**, **Weather**, or both independently, plus optional **Panel Time** and **Panel Date** inside the shared panel.
+  - Configure shared panel real estate (`15–50%`), position (`Left/Right` in landscape, `Top/Bottom` in portrait), font family/size/weight/style, and colors/opacity.
+  - **Calendar Options & Holidays:** Choose Sunday/Monday week start, adjacent days, weekend tint, week numbers, and **Highlight Holidays** across any combination of 23 countries and 6 religious/cultural traditions (plus customizable holiday color and monthly holiday name list).
+  - **Weather:** Enter a city, `City, State`, ZIP code, or `lat,lon`; choose from 4 free/open-source providers (**Open-Meteo**, **MET Norway**, **NOAA / NWS**, **wttr.in**); set imperial/metric units and 1–4 hour refresh frequency; test live before saving; and toggle individual current weather and 1–7 day forecast metrics (icons, conditions, temperatures, H/L, wind, humidity, US AQI).
+- **Screen Schedule & Power:** Set daily On/Off times and active weekdays, pick the Pi power backend (`auto`, `wlr-randr`, `ddcutil`, `cec`, `software`), or manually force Screen On/Off, re-show the First-Time Setup screen, or reboot the Pi.
+- **Software Updates:** Configure your public GitHub repository (`owner/repo` or URL), choose **Branch** (latest commits) or **GitHub Releases** (stable version tags), manually **Check for Updates** / **Install Update Now**, or enable **Automatic Updates** (with an option to only auto-install while the screen is asleep).
+- **Security & Access:** Change the admin password, view local network URLs, or log out.
+
+#### 5. System Tab
+- Live 2-second telemetry for **CPU**, **RAM**, **Disk / Media Cache**, **SoC Temperature**, **Uptime**, **Display Output resolution/ratio**, and **Touch Display** status.
+- Filterable, downloadable **Program Log** (`INFO`, `WARNING`, `ERROR`) for diagnosing Nixplay sync, weather, or update issues without SSH.
+
+---
+
+## Software Updates (GitHub)
+
+NixFrame can update itself directly from a public GitHub repository via **Settings › Software Updates**:
+
+1. **Zero API Keys Needed:** Uses GitHub's public REST API to check either the latest commit on a branch (e.g., `main`) or the latest GitHub Release tag (`v1.x.y`). If cloned from GitHub, the repository is auto-detected from `git remote origin`; otherwise enter `owner/repo` in Settings.
+2. **Safe Atomic Installation:** Downloads a verified GitHub tarball, checks for unsafe archive paths, backs up existing code to `data/.update_backup/`, applies the update while preserving your `data/` (settings, photo/video cache, weather/holiday caches), `.venv/`, and generated `deploy/launch_kiosk.sh`, updates `requirements.txt` if needed, and runs a Python import health check.
+3. **Automatic Rollback & Restart:** If dependency installation or the health check fails, NixFrame automatically restores the backup. When successful on Raspberry Pi, `nixframe.service` restarts automatically and connected `/display` kiosks reload into the updated version.
+
+---
+
+## Frequently Asked Questions (FAQ)
+
+### Does NixFrame require any paid API keys or subscriptions?
+No. All built-in features—including Local Folder/Demo photos, all 4 weather sources (Open-Meteo, MET Norway, NOAA/NWS, wttr.in), US Air Quality (Open-Meteo Air Quality), public & religious holidays, and GitHub software updates—are 100% free and require no API keys.
+
+### Why use free/open-source weather APIs instead of web scraping?
+Web scraping weather websites frequently breaks whenever HTML markup changes or anti-bot/Cloudflare challenges appear. Open-Meteo, MET Norway, NOAA/NWS, and wttr.in provide structured, documented public JSON APIs designed for programmatic use.
+
+### Will updating NixFrame through the Web UI erase my settings or cached photos?
+No. The updater only replaces application code (`main.py`, `nixframe/`, `static/`, `deploy/`, `tests/`, `requirements.txt`, `README.md`) while explicitly preserving `data/` (your `config.json`, SQLite index, cached photos/videos, and `version.json`), `.venv/`, and host-generated `deploy/launch_kiosk.sh`.
+
+### What happens if my Wi-Fi goes down?
+Your slideshow keeps running uninterrupted from the local pre-scaled photo/video cache in `data/cache/`. Weather and holiday caches also persist on disk (`data/weather_cache.json`, `data/holidays_cache.json`), and NixFrame automatically resumes syncing once Wi-Fi returns.
+
+### Can I use Google Photos, iCloud, Dropbox, or a home NAS instead of Nixplay?
+Yes! Set the source mode to **Local Folder** (e.g., `data/local_photos`) and sync photos into that folder using **Syncthing**, **rclone**, **Nextcloud**, or an **SMB/NFS mount**. NixFrame automatically detects new, updated, and deleted files on its sync schedule.
+
+### Why did my Nixplay login test return HTTP 403 or a Cloudflare challenge?
+Nixplay does not publish an official public API and occasionally places Cloudflare bot protection in front of its login endpoint. If direct email/password login is blocked, you can sign in via your regular browser, copy your `Cookie` or `Bearer` token into the optional **Session Cookie or Bearer Token** field in **Settings › Photo & Video Source**, and inspect exact HTTP diagnostics in the **System** tab.
+
+### How do I reset a forgotten admin password?
+SSH into the Pi, edit `/opt/nixframe/data/config.json`, clear the `auth.password_hash` string to `""`, and restart the service (`sudo systemctl restart nixframe`). NixFrame will regenerate the default password **`nixframe`** on startup.
+
+### Why isn't there a mouse cursor on the Raspberry Pi display?
+NixFrame intentionally hides the cursor on `/display` (both via CSS and `labwc` `HideCursor` + `WarpCursor`) so your monitor looks like a real wall frame. All administration is meant to happen remotely from your phone/computer or via an attached touchscreen.
+
+### Will running a Raspberry Pi 24/7 wear out my microSD card?
+NixFrame is designed to be gentle on SD cards: images are resized once on sync (not rewritten continuously), logs stay in an in-memory ring buffer rather than constantly writing to disk, and weather/holiday responses are cached conservatively (1–4 hours for weather, 30 days for holidays). Using a **High-Endurance** microSD card is still strongly recommended.
+
+### How do I manage the service or view logs over SSH?
 ```bash
-# Check NixFrame backend service status
 sudo systemctl status nixframe
-
-# Watch live service logs
 journalctl -u nixframe -f
-
-# Restart after editing or pulling updates
 sudo systemctl restart nixframe
 ```
 
-You can also view real-time CPU, RAM, disk usage, SoC temperature, and live program logs directly from your phone in the **System** tab of the Web UI.
+### Can I use a vertical (portrait) monitor or an older 4:3 display?
+Yes! NixFrame automatically detects your display's aspect ratio for settings and previews, supports `0°`, `90°`, `180°`, and `270°` rotation, automatically swaps portrait image cache dimensions, and switches the Calendar/Weather panel between a left/right sidebar (landscape) and a top/bottom band (portrait).
+
+### How can I preview layout changes without disturbing the live frame?
+Use the **Preview** button in the Web UI. You can tweak slideshows, fonts, colors, calendar/weather placement, holidays, and aspect ratios live in the Preview Studio without saving—nothing touches the Raspberry Pi display until you click **Save**.
+
+---
+
+## Credits
+
+This project was vibe-coded using **Google Gemini Antigravity**.

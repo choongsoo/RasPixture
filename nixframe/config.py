@@ -117,6 +117,15 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "air_quality": False,
         },
     },
+    "updater": {
+        "repo": "",  # "owner/repo" or GitHub URL (auto-detected from git remote origin if empty)
+        "channel": "branch",  # "branch" | "releases"
+        "branch": "main",
+        "auto_check": True,
+        "auto_update": False,
+        "check_interval_hours": 12,  # 1..168
+        "auto_update_window_only": False,  # True = only auto-install while screen is asleep
+    },
 }
 
 VALID_SOURCE_MODES = {"demo", "local", "nixplay"}
@@ -153,6 +162,7 @@ VALID_HOLIDAY_COUNTRIES = {
     "JP", "KR", "CN", "TW", "IN", "SG", "PH", "MX", "BR", "IL",
 }
 VALID_HOLIDAY_RELIGIONS = {"christian", "islamic", "jewish", "hindu", "buddhist", "lunar"}
+VALID_UPDATE_CHANNELS = {"branch", "releases"}
 
 
 def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
@@ -313,6 +323,17 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         k: bool(fc_f.get(k, DEFAULT_CONFIG["weather"]["forecast_fields"][k]))
         for k in DEFAULT_CONFIG["weather"]["forecast_fields"]
     }
+
+    upd = merged["updater"]
+    upd["repo"] = str(upd.get("repo", "")).strip()[:200]
+    if upd.get("channel") not in VALID_UPDATE_CHANNELS:
+        upd["channel"] = "branch"
+    branch_clean = str(upd.get("branch", "main")).strip()[:100]
+    upd["branch"] = branch_clean if branch_clean and ".." not in branch_clean else "main"
+    upd["auto_check"] = bool(upd.get("auto_check", True))
+    upd["auto_update"] = bool(upd.get("auto_update", False))
+    upd["check_interval_hours"] = max(1, min(168, int(upd.get("check_interval_hours", 12))))
+    upd["auto_update_window_only"] = bool(upd.get("auto_update_window_only", False))
 
     return merged
 
