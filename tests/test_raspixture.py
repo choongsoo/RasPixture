@@ -787,6 +787,11 @@ class UpdaterTests(unittest.TestCase):
                 {
                     "alice-raspixture-abc1234/main.py": b"# new main\n",
                     "alice-raspixture-abc1234/requirements.txt": b"aiohttp>=3.9,<4\n",
+                    "alice-raspixture-abc1234/CHANGELOG.md": (
+                        b"# Changelog\n\n"
+                        b"## v1.1.0 \xe2\x80\x94 2026-12-22\n- Added sync log\n\n"
+                        b"## v1.0.0 \xe2\x80\x94 2026-12-01\n- Initial release\n"
+                    ),
                     "alice-raspixture-abc1234/raspixture/__init__.py": b'__version__ = "1.1.0"\n',
                     "alice-raspixture-abc1234/raspixture/server.py": b"VERSION = 'new'\n",
                     "alice-raspixture-abc1234/static/admin.html": b"<html>new</html>",
@@ -829,7 +834,12 @@ class UpdaterTests(unittest.TestCase):
                         "tarball_url": "https://api.github.com/repos/alice/raspixture/tarball/v1.2.0",
                     }
                 elif "/contents/CHANGELOG.md" in url:
-                    resp.text = "# Changelog\n\n## v1.2.0 — 2026-12-22\n- Major speed boost\n- New changelog viewer\n"
+                    resp.text = (
+                        "# Changelog\n\n"
+                        "## v1.2.0 — 2026-12-22\n- Major speed boost\n- New changelog viewer\n\n"
+                        "## v1.1.0 — 2026-12-20\n- Added sync log\n\n"
+                        "## v1.0.0 — 2026-12-01\n- Initial release\n"
+                    )
                 elif "/tarball/" in url:
                     resp.iter_content.return_value = [active_tar["bytes"]]
                 return resp
@@ -846,6 +856,9 @@ class UpdaterTests(unittest.TestCase):
             self.assertIsNotNone(chk["latest_changes"])
             self.assertEqual(chk["latest_changes"]["version"], "v1.2.0")
             self.assertIn("Major speed boost", chk["latest_changes"]["items"])
+            # Pending changes include only versions newer than local v1.0.0 (v1.2.0 and v1.1.0, not v1.0.0)
+            self.assertEqual([e["version"] for e in chk["pending_changes"]], ["v1.2.0", "v1.1.0"])
+            self.assertEqual(chk["changelog_url"], "https://github.com/alice/raspixture/blob/main/CHANGELOG.md")
             self.assertEqual(len(chk["release_notes"]), 1)
             self.assertEqual(chk["release_notes"][0]["version"], "v1.0.0")
 
@@ -865,6 +878,19 @@ class UpdaterTests(unittest.TestCase):
             self.assertEqual((data_dir / "config.json").read_text(encoding="utf-8"), '{"keep": true}')
             self.assertIn("custom-kiosk", (base / "deploy" / "launch_kiosk.sh").read_text(encoding="utf-8"))
             self.assertTrue((data_dir / "version.json").is_file())
+            ver_json = json.loads((data_dir / "version.json").read_text(encoding="utf-8"))
+            self.assertEqual(ver_json["version"], "1.1.0")
+            self.assertEqual(ver_json["previous_version"], "1.0.0")
+            self.assertEqual(inst["installed"]["version"], "1.1.0")
+            self.assertEqual(mgr.get_local_version(refresh=True)["version"], "1.1.0")
+            # recent_release_notes only includes entries since previous_version (v1.1.0), while release_notes has full log
+            post_status = mgr.status_payload({"repo": "alice/raspixture", "channel": "branch", "branch": "main"})
+            self.assertEqual([e["version"] for e in post_status["recent_release_notes"]], ["v1.1.0"])
+            self.assertEqual([e["version"] for e in post_status["release_notes"]], ["v1.1.0", "v1.0.0"])
+            # Even if version.json has a stale previous version, get_local_version reports the installed package version
+            ver_json["version"] = "1.0.0"
+            (data_dir / "version.json").write_text(json.dumps(ver_json), encoding="utf-8")
+            self.assertEqual(mgr.get_local_version(refresh=True)["version"], "1.1.0")
             self.assertFalse(mgr.check({"repo": "alice/raspixture", "channel": "branch", "branch": "main"})["update_available"])
 
             # Path traversal archive is rejected without modifying code

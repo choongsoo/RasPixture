@@ -2272,10 +2272,14 @@
             Updates back up existing code, preserve your <code>data/</code> (settings, cache, photos) and <code>.venv/</code>, run a health check with automatic rollback on failure, and restart RasPixture cleanly.
           </div>
 
-          <div class="section-label">What&rsquo;s Changed (Update Log)</div>
+          <div class="section-label">What&rsquo;s Changed (Since Last Update)</div>
           <div class="group-card group-pad">
             <div id="upd-release-notes" class="upd-release-list">
               <div style="font-size:0.84rem;color:var(--muted);">Loading release notes...</div>
+            </div>
+            <div id="upd-changelog-links" class="hidden" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);font-size:0.84rem;">
+              <a href="#" id="btn-upd-toggle-full-log" style="color:var(--accent);text-decoration:none;font-weight:600;">View full changelog</a>
+              <a href="https://github.com/choongsoo/RasPixture/blob/main/CHANGELOG.md" id="link-upd-github-changelog" target="_blank" rel="noopener noreferrer" style="color:var(--muted);text-decoration:none;">Open on GitHub &#8599;</a>
             </div>
           </div>
         </div>
@@ -3108,8 +3112,74 @@
         .replace(/`([^`]+)`/g, "<code>$1</code>");
     }
 
+    let latestUpdateState = null;
+    let showFullReleaseNotes = false;
+
+    function renderReleaseNoteCard(entry, isLatest) {
+      const bullets = Array.isArray(entry.items)
+        ? entry.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("")
+        : "";
+      const badge = isLatest ? ' <span class="pill pill-ok" style="margin-left:6px;">Installed</span>' : "";
+      return (
+        `<div class="upd-release-card${isLatest ? " latest" : ""}">` +
+          `<div class="upd-release-head">` +
+            `<div class="upd-release-ver">${escapeHtml(entry.version || entry.title || "")}${badge}</div>` +
+            (entry.date ? `<div class="upd-release-date">${escapeHtml(entry.date)}</div>` : "") +
+          `</div>` +
+          (bullets ? `<ul class="upd-release-items">${bullets}</ul>` : "") +
+        `</div>`
+      );
+    }
+
+    function renderReleaseNotesSection(upd) {
+      const notesEl = $("upd-release-notes");
+      const linksRow = $("upd-changelog-links");
+      const toggleLink = $("btn-upd-toggle-full-log");
+      const ghLink = $("link-upd-github-changelog");
+      if (!notesEl) return;
+
+      const allNotes = Array.isArray(upd.release_notes) ? upd.release_notes : [];
+      const recentNotes = Array.isArray(upd.recent_release_notes) && upd.recent_release_notes.length > 0
+        ? upd.recent_release_notes
+        : allNotes.slice(0, 1);
+
+      if (allNotes.length === 0) {
+        notesEl.innerHTML = `<div style="font-size:0.84rem;color:var(--muted);">No update notes recorded yet.</div>`;
+        if (linksRow) linksRow.classList.add("hidden");
+        return;
+      }
+
+      const displayed = showFullReleaseNotes ? allNotes : recentNotes;
+      notesEl.innerHTML = displayed.map((entry, idx) => renderReleaseNoteCard(entry, idx === 0)).join("");
+
+      if (linksRow) {
+        const hasMore = allNotes.length > recentNotes.length;
+        const changelogUrl = upd.changelog_url || "";
+        if (toggleLink) {
+          if (hasMore) {
+            toggleLink.classList.remove("hidden");
+            toggleLink.textContent = showFullReleaseNotes
+              ? "Show only changes since last update"
+              : `View full changelog (${allNotes.length} releases)`;
+          } else {
+            toggleLink.classList.add("hidden");
+          }
+        }
+        if (ghLink) {
+          if (changelogUrl) {
+            ghLink.href = changelogUrl;
+            ghLink.classList.remove("hidden");
+          } else {
+            ghLink.classList.add("hidden");
+          }
+        }
+        linksRow.classList.toggle("hidden", !hasMore && !changelogUrl);
+      }
+    }
+
     function renderUpdateStatusUI(upd) {
       if (!upd || typeof upd !== "object") return;
+      latestUpdateState = upd;
       const local = upd.local || {};
       const verParts = [];
       if (local.version) verParts.push(`v${String(local.version).replace(/^v/i, "")}`);
@@ -3154,16 +3224,26 @@
 
       const logBox = $("upd-changelog-box");
       if (upd.update_available && upd.latest) {
-        const lc = upd.latest_changes;
+        const pending = Array.isArray(upd.pending_changes) && upd.pending_changes.length > 0
+          ? upd.pending_changes
+          : (upd.latest_changes ? [upd.latest_changes] : []);
         let bodyHtml = "";
-        if (lc && Array.isArray(lc.items) && lc.items.length > 0) {
-          const headTitle = lc.title || lc.version || upd.latest.display || "Latest Update";
-          const bullets = lc.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("");
-          bodyHtml = `<strong>What&rsquo;s New in ${escapeHtml(headTitle)}</strong><ul class="upd-release-items" style="margin-top:6px;">${bullets}</ul>`;
+        if (pending.length > 0) {
+          bodyHtml = pending.map((entry) => {
+            const headTitle = entry.title || entry.version || upd.latest.display || "Latest Update";
+            const bullets = Array.isArray(entry.items)
+              ? entry.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("")
+              : "";
+            return `<div style="margin-bottom:8px;"><strong>What&rsquo;s New in ${escapeHtml(headTitle)}</strong>` +
+              (bullets ? `<ul class="upd-release-items" style="margin-top:5px;">${bullets}</ul>` : "") + `</div>`;
+          }).join("");
         } else {
           const items = Array.isArray(upd.changelog) ? upd.changelog : [];
           const lines = items.map((c) => `<li>${escapeHtml(c.message || "")}</li>`).join("");
           bodyHtml = `<strong>What&rsquo;s New (${escapeHtml(upd.latest.display || "")})</strong>${lines ? `<ul class="upd-release-items" style="margin-top:6px;">${lines}</ul>` : ""}`;
+        }
+        if (upd.changelog_url) {
+          bodyHtml += `<div style="margin-top:6px;font-size:0.8rem;"><a href="${escapeAttr(upd.changelog_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);text-decoration:none;font-weight:600;">View full changelog &#8599;</a></div>`;
         }
         logBox.innerHTML = bodyHtml;
         logBox.classList.remove("hidden");
@@ -3171,29 +3251,7 @@
         logBox.classList.add("hidden");
       }
 
-      const notesEl = $("upd-release-notes");
-      if (notesEl) {
-        const notes = Array.isArray(upd.release_notes) ? upd.release_notes : [];
-        if (notes.length === 0) {
-          notesEl.innerHTML = `<div style="font-size:0.84rem;color:var(--muted);">No update notes recorded yet.</div>`;
-        } else {
-          notesEl.innerHTML = notes.map((entry, idx) => {
-            const bullets = Array.isArray(entry.items)
-              ? entry.items.map((it) => `<li>${formatChangelogItemHtml(it)}</li>`).join("")
-              : "";
-            const badge = idx === 0 ? ' <span class="pill pill-ok" style="margin-left:6px;">Latest</span>' : "";
-            return (
-              `<div class="upd-release-card${idx === 0 ? " latest" : ""}">` +
-                `<div class="upd-release-head">` +
-                  `<div class="upd-release-ver">${escapeHtml(entry.version || entry.title || "")}${badge}</div>` +
-                  (entry.date ? `<div class="upd-release-date">${escapeHtml(entry.date)}</div>` : "") +
-                `</div>` +
-                (bullets ? `<ul class="upd-release-items">${bullets}</ul>` : "") +
-              `</div>`
-            );
-          }).join("");
-        }
-      }
+      renderReleaseNotesSection(upd);
     }
 
     function updateCalendarWeatherVisibility() {
@@ -3765,6 +3823,12 @@
         updateUpdaterVisibility();
         updateCategorySummaries();
       });
+    });
+
+    $("btn-upd-toggle-full-log").addEventListener("click", (e) => {
+      e.preventDefault();
+      showFullReleaseNotes = !showFullReleaseNotes;
+      if (latestUpdateState) renderReleaseNotesSection(latestUpdateState);
     });
 
     $("btn-upd-check").addEventListener("click", async () => {

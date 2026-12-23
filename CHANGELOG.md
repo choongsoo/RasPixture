@@ -2,6 +2,10 @@
 
 All notable changes to **RasPixture** are documented in this file. The Web UI Software Updates screen reads this file to show what each update provides.
 
+## v1.1.3 — 2026-12-22
+- **Fixed Installed Version Display:** In-app updates now read `__version__` from the newly extracted `raspixture/__init__.py` instead of saving the pre-restart process's older version into `data/version.json`, and `get_local_version()` reads the live installed package version so **Installed Version** is never off by one update.
+- **Focused Update Changelog + Full Log Link:** The Software Updates screen now limits displayed changelog entries to what changed since the last update (both for installed and pending updates), with inline toggle and GitHub links to view the full changelog.
+
 ## v1.1.2 — 2026-12-22
 - **Prevent Stale Cached Display UI:** Added `Cache-Control: no-store` headers on `/display`, `/`, `/touch`, `/login`, and `/api/display/state` so Chromium kiosk and mobile browsers never serve stale cached HTML after updates.
 - **Automatic Display Reload on Server Restart:** Added `server_boot_id` and `app_version` checks in WebSocket `init` so `/display` automatically reloads whenever the backend restarts or updates (even after manual restarts), plus a remote **Reload Display** button and outdated-client warning in **System › Device Telemetry**.
