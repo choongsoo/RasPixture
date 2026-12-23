@@ -1974,6 +1974,93 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         finally:
             self.nf.websockets.discard(ws_display)
 
+    async def test_bugfix_no_cache_headers_safe_sanitize_reload_and_non_forced_power(self):
+        from unittest.mock import AsyncMock, patch
+        from raspixture import __version__
+        from raspixture.config import sanitize_config
+
+        # 1. sanitize_config handles None / empty / invalid numeric values safely without crashing
+        bad_cfg = {
+            "source": {"sync_interval_minutes": None, "request_delay_seconds": "", "max_photos": "bad"},
+            "slideshow": {"duration_seconds": None, "transition_ms": "nan", "video_volume": True},
+            "display_power": {"active_days": "not-a-list"},
+            "cache": {"target_width": None, "target_height": "", "jpeg_quality": None},
+            "calendar": {"enabled": True, "size_percent": None, "font_size": "", "background_opacity": None},
+            "weather": {"enabled": True, "refresh_interval_hours": None, "forecast_days": ""},
+            "updater": {"check_interval_hours": None},
+        }
+        clean = sanitize_config(bad_cfg)
+        self.assertEqual(clean["source"]["sync_interval_minutes"], 60)
+        self.assertEqual(clean["source"]["request_delay_seconds"], 1.5)
+        self.assertEqual(clean["source"]["max_photos"], 100)
+        self.assertEqual(clean["slideshow"]["duration_seconds"], 10)
+        self.assertEqual(clean["slideshow"]["transition_ms"], 900)
+        self.assertEqual(clean["slideshow"]["video_volume"], 50)
+        self.assertEqual(clean["calendar"]["size_percent"], 30)
+        self.assertEqual(clean["calendar"]["font_size"], 100)
+        self.assertEqual(clean["calendar"]["background_opacity"], 95)
+        self.assertEqual(clean["weather"]["refresh_interval_hours"], 1)
+        self.assertEqual(clean["weather"]["forecast_days"], 5)
+        self.assertEqual(clean["updater"]["check_interval_hours"], 24)
+
+        # 2. HTML routes and /api/display/state return Cache-Control: no-store
+        for handler, path in (
+            (self.nf.handle_display_page, "/display"),
+            (self.nf.handle_admin_page, "/"),
+            (self.nf.handle_touch_page, "/touch"),
+            (self.nf.handle_login_page, "/login"),
+            (self.nf.handle_display_state, "/api/display/state"),
+        ):
+            resp = await handler(make_mocked_request("GET", path, app=self.app))
+            self.assertIn("no-store", resp.headers.get("Cache-Control", ""))
+
+        # 3. display_state_payload includes server_boot_id and app_version
+        state = self.nf.display_state_payload()
+        self.assertEqual(state["server_boot_id"], self.nf.server_boot_id)
+        self.assertEqual(state["app_version"], __version__)
+
+        # 4. Saving pure Calendar/Weather toggle does NOT force hardware display power apply
+        login_res = await self.nf.handle_login_submit(
+            FakeJsonReq({"password": DEFAULT_ADMIN_PASSWORD}, app=self.app, path="/login")  # type: ignore[arg-type]
+        )
+        cookie_val = login_res.cookies[SESSION_COOKIE_NAME].value
+        ws_display = AsyncMock()
+        self.nf.websockets.add(ws_display)
+        try:
+            with patch.object(self.nf.power, "apply", wraps=self.nf.power.apply) as spy_apply:
+                cal_req = FakeJsonReq(
+                    {"calendar": {"enabled": True}, "weather": {"enabled": True}},
+                    cookies={SESSION_COOKIE_NAME: cookie_val},
+                    app=self.app,
+                    path="/api/config",
+                )
+                res = await auth_middleware(cal_req, self.nf.handle_put_config)  # type: ignore[arg-type]
+                self.assertEqual(res.status, 200)
+                # Third positional arg (force) must be False when display_power was unchanged
+                self.assertEqual(spy_apply.call_args.args[2], False)
+
+            # 5. Remote "reload" display command broadcasts to connected display clients
+            reload_req = FakeJsonReq(
+                {"command": "reload"},
+                cookies={SESSION_COOKIE_NAME: cookie_val},
+                app=self.app,
+                path="/api/display/command",
+            )
+            r_res = await auth_middleware(reload_req, self.nf.handle_display_command)  # type: ignore[arg-type]
+            self.assertEqual(r_res.status, 200)
+            r_msg = json.loads(ws_display.send_str.await_args_list[-1].args[0])
+            self.assertEqual(r_msg, {"type": "display_command", "command": "reload"})
+
+            # 6. Display client version tracking detects legacy vs current UI
+            self.nf._update_now_playing({"state": "playing", "item": None})
+            self.assertEqual(self.nf.display_client_info["ui_version"], "legacy")
+            self.assertTrue(self.nf.display_client_info["outdated"])
+            self.nf._update_display_info({"width": 1920, "height": 1080, "ui_version": __version__})
+            self.assertEqual(self.nf.display_client_info["ui_version"], __version__)
+            self.assertFalse(self.nf.display_client_info["outdated"])
+        finally:
+            self.nf.websockets.discard(ws_display)
+
 
 if __name__ == "__main__":
     unittest.main()

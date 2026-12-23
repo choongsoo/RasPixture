@@ -2797,7 +2797,16 @@
       timerId = setTimeout(() => showNextSlide(false), ms);
     }
 
+    const DISPLAY_UI_VERSION = "1.1.2";
     let reloadOnReconnect = false;
+    let seenServerBootId = null;
+    let initialStateApplied = false;
+
+    function triggerCleanReload() {
+      try {
+        location.reload();
+      } catch (_) {}
+    }
 
     function applyPayload(msg) {
       if (!msg || typeof msg !== "object") return;
@@ -2812,6 +2821,27 @@
         rebootActionsEl.style.display = "none";
         rebootModalEl.classList.add("visible");
         return;
+      }
+      if (!isPreviewMode && !isDraftPreview) {
+        if (msg.server_boot_id) {
+          if (seenServerBootId !== null && seenServerBootId !== msg.server_boot_id) {
+            triggerCleanReload();
+            return;
+          }
+          seenServerBootId = msg.server_boot_id;
+        }
+        if (msg.app_version && msg.app_version !== DISPLAY_UI_VERSION) {
+          try {
+            if (sessionStorage.getItem("rp_reloaded_ver") !== msg.app_version) {
+              sessionStorage.setItem("rp_reloaded_ver", msg.app_version);
+              triggerCleanReload();
+              return;
+            }
+          } catch (_) {}
+        }
+      }
+      if (msg.slideshow || msg.calendar || msg.weather_config) {
+        initialStateApplied = true;
       }
       if (msg.sync) applySyncStatus(msg.sync);
       if (msg.slideshow && !(isDraftPreview && hasDraftOverride)) {
@@ -2840,6 +2870,7 @@
       if (msg.type === "display_command" && !isDraftPreview) {
         if (msg.command === "next") showNextSlide(false, 1);
         else if (msg.command === "prev") showNextSlide(false, -1);
+        else if (msg.command === "reload" && !isPreviewMode) triggerCleanReload();
         else if (msg.command === "jump" && msg.item_id) {
           const idx = playlist.findIndex((p) => p.id === msg.item_id);
           if (idx >= 0) showNextSlide(false, 1, idx);
@@ -2879,10 +2910,10 @@
       const sw = Math.round((window.screen && window.screen.width ? window.screen.width : window.innerWidth) * dpr);
       const sh = Math.round((window.screen && window.screen.height ? window.screen.height : window.innerHeight) * dpr);
       if (sw >= 200 && sh >= 200) {
-        const key = `${sw}x${sh}`;
+        const key = `${sw}x${sh}|${DISPLAY_UI_VERSION}`;
         if (key === lastReportedDisplayInfoKey) return;
         lastReportedDisplayInfoKey = key;
-        wsConn.send(JSON.stringify({ type: "display_info", width: sw, height: sh }));
+        wsConn.send(JSON.stringify({ type: "display_info", width: sw, height: sh, ui_version: DISPLAY_UI_VERSION }));
       }
     }
 
@@ -2931,7 +2962,12 @@
         if (ev.data === "pong") return;
         try {
           applyPayload(JSON.parse(ev.data));
-        } catch (_) {}
+        } catch (err) {
+          console.error("Display WS payload error:", err);
+        }
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch (_) {}
       };
       ws.onclose = () => {
         if (wsConn === ws) {
@@ -2941,6 +2977,27 @@
         wsReconnectTimerId = setTimeout(connectWebSocket, 3000);
       };
     }
+
+    async function syncStateViaHttp() {
+      try {
+        const res = await fetch("/api/display/state", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        applyPayload(data);
+      } catch (err) {
+        console.error("Display HTTP state sync error:", err);
+      }
+    }
+
+    // Fallback HTTP resync if WS init is delayed or disconnected (zero traffic while WS is connected)
+    setTimeout(() => {
+      if (!initialStateApplied) syncStateViaHttp();
+    }, 2000);
+    setInterval(() => {
+      if (!wsConn || wsConn.readyState !== WebSocket.OPEN) {
+        syncStateViaHttp();
+      }
+    }, 30000);
 
     window.addEventListener("online", () => {
       if (!wsConn || wsConn.readyState !== WebSocket.OPEN) {

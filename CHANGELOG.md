@@ -2,6 +2,12 @@
 
 All notable changes to **RasPixture** are documented in this file. The Web UI Software Updates screen reads this file to show what each update provides.
 
+## v1.1.2 — 2026-12-22
+- **Prevent Stale Cached Display UI:** Added `Cache-Control: no-store` headers on `/display`, `/`, `/touch`, `/login`, and `/api/display/state` so Chromium kiosk and mobile browsers never serve stale cached HTML after updates.
+- **Automatic Display Reload on Server Restart:** Added `server_boot_id` and `app_version` checks in WebSocket `init` so `/display` automatically reloads whenever the backend restarts or updates (even after manual restarts), plus a remote **Reload Display** button and outdated-client warning in **System › Device Telemetry**.
+- **Display Resync & Error Visibility:** Added an HTTP `/api/display/state` fallback when WebSocket is disconnected, added `ws.onerror` reconnect handling and `console.error` diagnostics in `/display`, and logged config-save broadcasts in **System › Program Log**.
+- **Safer Config Saves & Non-Blocking Power Control:** Hardened numeric coercion in `sanitize_config()` against `None`/invalid values, preserved custom `<select>` values in Admin Settings, and moved display power commands off the event loop so saving UI settings no longer forces unnecessary HDMI power commands.
+
 ## v1.1.1 — 2026-12-22
 - **Instant Live Display UI Updates:** Fixed photo captions showing an empty box when toggled on, ensured Calendar/Weather/Panel Date-Time autoscaling always runs after font/field/orientation changes, and applied `ken-burns` transition toggles immediately to the active slide.
 - **Weather Location & Unit Refresh Fix:** Immediately invalidates stale weather data when changing location, provider, or units, and fixed a background trigger race in weather and sync loops.

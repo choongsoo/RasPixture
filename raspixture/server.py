@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import platform
+import secrets
 import socket
 import time
 from collections import deque
@@ -15,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from aiohttp import WSMsgType, web
+
+from . import __version__
 
 from .auth import (
     SESSION_COOKIE_NAME,
@@ -54,6 +57,10 @@ PUBLIC_EXACT_PATHS = {
     "/api/touch/session",
 }
 PUBLIC_PREFIXES = ("/photos/",)
+NO_CACHE_HTML_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate",
+    "Pragma": "no-cache",
+}
 
 
 def detect_lan_ips() -> list[str]:
@@ -127,6 +134,12 @@ class RasPixtureApp:
 
         self.websockets: set[web.WebSocketResponse] = set()
         self.revoked_tokens: set[str] = set()
+        self.server_boot_id: str = secrets.token_hex(8)
+        self.display_client_info: dict[str, Any] = {
+            "ui_version": None,
+            "outdated": False,
+            "last_seen_at": None,
+        }
         self.sync_trigger = asyncio.Event()
         self.sync_lock = asyncio.Lock()
         self.weather_trigger = asyncio.Event()
@@ -260,7 +273,7 @@ class RasPixtureApp:
             await asyncio.sleep(20)
             dp_cfg = self.config_store.get()["display_power"]
             prev = self.power.current_state
-            status = self.power.apply(dp_cfg)
+            status = await asyncio.to_thread(self.power.apply, dp_cfg)
             if status["is_on"] != prev:
                 await self.broadcast({"type": "power", "power": status})
 
@@ -631,6 +644,8 @@ class RasPixtureApp:
         """Sanitized state safe for the unauthenticated kiosk display & WebSocket."""
         cfg = self.config_store.get(mask_secrets=True)
         payload: dict[str, Any] = {
+            "server_boot_id": self.server_boot_id,
+            "app_version": __version__,
             "setup_completed": cfg["setup_completed"],
             "is_default_password": cfg["auth"]["is_default_password"],
             "urls": self.admin_urls(),
@@ -666,6 +681,7 @@ class RasPixtureApp:
             "now_playing": self.now_playing,
             "touch": self.monitor.detect_touch_display(),
             "display_info": self.effective_display_info(),
+            "display_client": dict(self.display_client_info),
             "cached_count": self.cache.count(cfg["source"]["mode"]),
             "playlist_count": self.cache.playlist_count(
                 source=cfg["source"]["mode"],
@@ -699,7 +715,7 @@ class RasPixtureApp:
     # --- Auth & Public Routes ---
 
     async def handle_login_page(self, request: web.Request) -> web.FileResponse:
-        return web.FileResponse(self.static_dir / "login.html")
+        return web.FileResponse(self.static_dir / "login.html", headers=NO_CACHE_HTML_HEADERS)
 
     async def handle_login_submit(self, request: web.Request) -> web.Response:
         try:
@@ -739,10 +755,10 @@ class RasPixtureApp:
         return web.json_response({"ok": True})
 
     async def handle_display_page(self, request: web.Request) -> web.FileResponse:
-        return web.FileResponse(self.static_dir / "display.html")
+        return web.FileResponse(self.static_dir / "display.html", headers=NO_CACHE_HTML_HEADERS)
 
     async def handle_touch_page(self, request: web.Request) -> web.FileResponse:
-        return web.FileResponse(self.static_dir / "touch.html")
+        return web.FileResponse(self.static_dir / "touch.html", headers=NO_CACHE_HTML_HEADERS)
 
     def _is_direct_loopback(self, request: web.Request) -> bool:
         if any(request.headers.get(h) for h in ("X-Forwarded-For", "Forwarded", "X-Real-IP")):
@@ -776,7 +792,7 @@ class RasPixtureApp:
         return resp
 
     async def handle_display_state(self, request: web.Request) -> web.Response:
-        return web.json_response(self.display_state_payload())
+        return web.json_response(self.display_state_payload(), headers=NO_CACHE_HTML_HEADERS)
 
     async def handle_photo_thumb(self, request: web.Request) -> web.Response:
         filename = Path(request.match_info["filename"]).name
@@ -813,7 +829,7 @@ class RasPixtureApp:
     # --- Authenticated Admin Routes ---
 
     async def handle_admin_page(self, request: web.Request) -> web.FileResponse:
-        return web.FileResponse(self.static_dir / "admin.html")
+        return web.FileResponse(self.static_dir / "admin.html", headers=NO_CACHE_HTML_HEADERS)
 
     async def handle_get_config(self, request: web.Request) -> web.Response:
         return web.json_response(self.config_store.get(mask_secrets=True))
@@ -827,7 +843,10 @@ class RasPixtureApp:
             patch["setup_completed"] = True
 
         updated = self.config_store.update(patch)
-        power_status = self.power.apply(updated["display_power"], force=True)
+        power_changed = prev["display_power"] != updated["display_power"]
+        power_status = await asyncio.to_thread(
+            self.power.apply, updated["display_power"], None, power_changed
+        )
         masked = self.config_store.get(mask_secrets=True)
 
         # If switching to a different Nixplay album/account, clear old album cache so display shows sync progress
@@ -942,6 +961,15 @@ class RasPixtureApp:
                 "power": power_status,
             }
         )
+        logger.info(
+            "Settings saved & broadcast to %d WS client(s) (calendar=%s, weather=%s, clock=%s, date=%s, playlist_changed=%s)",
+            len(self.websockets),
+            updated["calendar"]["enabled"],
+            updated["weather"]["enabled"],
+            updated["slideshow"]["show_clock"],
+            updated["slideshow"]["show_date"],
+            playlist_changed,
+        )
 
         return web.json_response({"config": masked, "status": self.current_status()})
 
@@ -1006,7 +1034,7 @@ class RasPixtureApp:
         action = body.get("action")  # "on" | "off" | "schedule"
         override = action if action in ("on", "off") else None
         updated = self.config_store.update({"display_power": {"manual_override": override}})
-        status = self.power.apply(updated["display_power"], force=True)
+        status = await asyncio.to_thread(self.power.apply, updated["display_power"], None, True)
         await self.broadcast({"type": "power", "power": status})
         return web.json_response(status)
 
@@ -1237,6 +1265,8 @@ class RasPixtureApp:
             limit = 250
         metrics = await asyncio.to_thread(self.monitor.snapshot, self.admin_urls())
         metrics["display"] = self.effective_display_info()
+        metrics["display_client"] = dict(self.display_client_info)
+        metrics["app_version"] = __version__
         logs = self.log_handler.get_entries(level=level, limit=limit)
         return web.json_response({"metrics": metrics, "logs": logs})
 
@@ -1267,7 +1297,9 @@ class RasPixtureApp:
     async def handle_display_command(self, request: web.Request) -> web.Response:
         body = await request.json()
         cmd = str(body.get("command", "")).lower().strip()
-        if cmd in ("next", "prev"):
+        if cmd in ("next", "prev", "reload"):
+            if cmd == "reload":
+                logger.info("Broadcasting remote reload command to %d WS client(s)", len(self.websockets))
             await self.broadcast({"type": "display_command", "command": cmd})
             return web.json_response({"ok": True, "command": cmd})
         if cmd == "jump":
@@ -1294,14 +1326,37 @@ class RasPixtureApp:
                 "index": int(raw_item.get("index", 0)),
                 "total": int(raw_item.get("total", 0)),
             }
+        now_iso = datetime.now(timezone.utc).isoformat()
+        if self.display_client_info.get("ui_version") is None:
+            # Older pre-RasPixture display tabs report now_playing without display_info/ui_version
+            self.display_client_info = {
+                "ui_version": "legacy",
+                "outdated": True,
+                "last_seen_at": now_iso,
+            }
+        else:
+            self.display_client_info["last_seen_at"] = now_iso
         self.now_playing = {
             "state": state,
             "item": clean_item,
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "updated_at": now_iso,
         }
         return self.now_playing
 
     def _update_display_info(self, payload: dict[str, Any]) -> dict[str, Any] | None:
+        ui_ver = str(payload.get("ui_version") or "").strip()
+        if ui_ver:
+            self.display_client_info = {
+                "ui_version": ui_ver,
+                "outdated": ui_ver != __version__,
+                "last_seen_at": datetime.now(timezone.utc).isoformat(),
+            }
+        elif self.display_client_info.get("ui_version") in (None, "legacy"):
+            self.display_client_info = {
+                "ui_version": "pre-1.1.2",
+                "outdated": True,
+                "last_seen_at": datetime.now(timezone.utc).isoformat(),
+            }
         try:
             w = int(payload.get("width", 0))
             h = int(payload.get("height", 0))
@@ -1316,20 +1371,19 @@ class RasPixtureApp:
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
         self.websockets.add(ws)
-
-        await ws.send_str(
-            json.dumps(
-                {
-                    "type": "init",
-                    **self.display_state_payload(),
-                    "sync": self.sync_status,
-                    "now_playing": self.now_playing,
-                    "display_info": self.effective_display_info(),
-                }
-            )
-        )
-
         try:
+            await ws.send_str(
+                json.dumps(
+                    {
+                        "type": "init",
+                        **self.display_state_payload(),
+                        "sync": self.sync_status,
+                        "now_playing": self.now_playing,
+                        "display_info": self.effective_display_info(),
+                    }
+                )
+            )
+
             async for msg in ws:
                 if msg.type == WSMsgType.TEXT:
                     if msg.data == "ping":

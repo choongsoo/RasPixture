@@ -2324,6 +2324,7 @@
           <div style="font-size:0.95rem;font-weight:600;">Device Telemetry</div>
           <div class="row-sub" id="sys-hw-summary" style="white-space:normal;">Detecting hardware...</div>
           <div class="row-sub" id="sys-display-summary" style="white-space:normal;margin-top:3px;">Display Output: Detecting...</div>
+          <div class="row-sub" id="sys-client-summary" style="white-space:normal;margin-top:3px;">Display UI: Waiting for connection...</div>
           <div class="row-sub" id="sys-touch-summary" style="white-space:normal;margin-top:3px;">Touch Display: Checking...</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -2331,6 +2332,7 @@
             <input type="checkbox" id="sys-autorefresh" checked /> 2s Live
           </label>
           <button class="btn" id="btn-sys-refresh" type="button">Refresh</button>
+          <button class="btn" id="btn-reload-display" type="button">Reload Display</button>
           <button class="btn" type="button" onclick="jumpToSetting('updater')">Updates</button>
           <a class="btn" href="/touch" target="_blank">Touch UI</a>
           <button class="btn btn-danger" id="btn-reboot-pi" type="button">Reboot Pi</button>
@@ -3230,12 +3232,34 @@
         (fcCount > 0 ? `<br><span style="opacity:0.8;">Forecast loaded: ${fcCount} ${fcCount === 1 ? "day" : "days"}</span>` : "");
     }
 
+    function setSelectValueSafely(id, rawVal, fallbackVal) {
+      const sel = $(id);
+      if (!sel) return;
+      const strVal = String(rawVal ?? fallbackVal ?? "");
+      const opts = Array.from(sel.options || []);
+      if (opts.some((o) => o.value === strVal)) {
+        sel.value = strVal;
+        return;
+      }
+      if (strVal !== "") {
+        const opt = document.createElement("option");
+        opt.value = strVal;
+        opt.textContent = `${strVal} (Custom)`;
+        sel.appendChild(opt);
+        sel.value = strVal;
+        return;
+      }
+      if (fallbackVal !== undefined) {
+        sel.value = String(fallbackVal);
+      }
+    }
+
     function populateForm(cfg) {
-      $("src-mode").value = cfg.source.mode;
-      $("src-interval").value = String(cfg.source.sync_interval_minutes);
-      $("src-delay").value = String(cfg.source.request_delay_seconds ?? 1.5);
-      $("src-max").value = String(cfg.source.max_photos);
-      $("src-sort").value = cfg.source.sort_order;
+      setSelectValueSafely("src-mode", cfg.source.mode, "demo");
+      setSelectValueSafely("src-interval", cfg.source.sync_interval_minutes, "60");
+      setSelectValueSafely("src-delay", cfg.source.request_delay_seconds ?? 1.5, "1.5");
+      setSelectValueSafely("src-max", cfg.source.max_photos, "100");
+      setSelectValueSafely("src-sort", cfg.source.sort_order, "newest");
       $("src-local-dir").value = cfg.source.local_dir || "";
       $("np-email").value = cfg.source.nixplay_email || "";
       $("np-password").value = cfg.source.nixplay_password || "";
@@ -3303,11 +3327,11 @@
       const w = cfg.weather || {};
       $("w-enabled").checked = Boolean(w.enabled);
       $("w-location").value = w.location || "";
-      $("w-provider").value = w.provider || "open-meteo";
-      $("w-units").value = w.units || "imperial";
-      $("w-interval").value = String(w.refresh_interval_hours ?? 1);
+      setSelectValueSafely("w-provider", w.provider || "open-meteo", "open-meteo");
+      setSelectValueSafely("w-units", w.units || "imperial", "imperial");
+      setSelectValueSafely("w-interval", w.refresh_interval_hours ?? 1, "1");
       $("w-show-fc").checked = w.show_forecast !== false;
-      $("w-fc-days").value = String(w.forecast_days ?? 5);
+      setSelectValueSafely("w-fc-days", w.forecast_days ?? 5, "5");
       const cf = w.current_fields || {};
       $("w-cur-icon").checked = cf.icon !== false;
       $("w-cur-cond").checked = cf.condition !== false;
@@ -4712,6 +4736,21 @@
       if (m.display) {
         applyDetectedDisplayInfo(m.display);
       }
+      const dcEl = $("sys-client-summary");
+      if (dcEl) {
+        const dc = m.display_client || {};
+        const srvVer = m.app_version || "";
+        if (!dc.ui_version) {
+          dcEl.textContent = "Display UI: Waiting for /display connection...";
+          dcEl.style.color = "";
+        } else if (dc.outdated) {
+          dcEl.textContent = `Display UI: Outdated (${dc.ui_version} vs server v${srvVer}) — tap Reload Display or Reboot Pi`;
+          dcEl.style.color = "#ffd080";
+        } else {
+          dcEl.textContent = `Display UI: v${dc.ui_version} (in sync with server)`;
+          dcEl.style.color = "";
+        }
+      }
       const touch = m.touch || {};
       $("sys-touch-summary").textContent = touch.detected
         ? `Touch Display: Connected (${(touch.devices || []).join(", ") || "Hardware Touch"})`
@@ -4799,6 +4838,10 @@
 
     $("sys-autorefresh").addEventListener("change", startSysPolling);
     $("btn-sys-refresh").addEventListener("click", () => refreshSystemStatus());
+    $("btn-reload-display").addEventListener("click", async () => {
+      const res = await sendDisplayCommand("reload");
+      showToast(res.ok ? "Reload command sent to display" : "Could not reload display");
+    });
     $("btn-reboot-pi").addEventListener("click", requestPiReboot);
     $("log-level-filter").addEventListener("change", () => refreshSystemStatus());
     $("btn-log-clear").addEventListener("click", async () => {

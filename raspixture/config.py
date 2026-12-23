@@ -199,6 +199,28 @@ def _validate_hex_color(value: Any, fallback: str) -> str:
     return fallback
 
 
+def _safe_int(value: Any, default: int, lo: int, hi: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        num = int(float(value))
+    except (TypeError, ValueError):
+        return default
+    return max(lo, min(hi, num))
+
+
+def _safe_float(value: Any, default: float, lo: float, hi: float) -> float:
+    if value is None or isinstance(value, bool):
+        return default
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return default
+    if num != num:  # NaN guard
+        return default
+    return max(lo, min(hi, num))
+
+
 def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     """Merge with defaults and clamp/validate fields."""
     merged = _deep_merge(DEFAULT_CONFIG, cfg)
@@ -218,15 +240,15 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         src["mode"] = "demo"
     if src["sort_order"] not in VALID_SORT_ORDERS:
         src["sort_order"] = "newest"
-    src["sync_interval_minutes"] = max(5, min(10080, int(src.get("sync_interval_minutes", 60))))
-    src["request_delay_seconds"] = max(0.0, min(30.0, float(src.get("request_delay_seconds", 1.5))))
-    src["max_photos"] = max(0, min(10000, int(src.get("max_photos", 100))))
+    src["sync_interval_minutes"] = _safe_int(src.get("sync_interval_minutes"), 60, 5, 10080)
+    src["request_delay_seconds"] = _safe_float(src.get("request_delay_seconds"), 1.5, 0.0, 30.0)
+    src["max_photos"] = _safe_int(src.get("max_photos"), 100, 0, 10000)
     src["google_photos_url"] = str(src.get("google_photos_url", "")).strip()[:500]
     src["apple_photos_url"] = str(src.get("apple_photos_url", "")).strip()[:500]
 
     ss = merged["slideshow"]
-    ss["duration_seconds"] = max(2, min(3600, int(ss.get("duration_seconds", 10))))
-    ss["transition_ms"] = max(150, min(5000, int(ss.get("transition_ms", 900))))
+    ss["duration_seconds"] = _safe_int(ss.get("duration_seconds"), 10, 2, 3600)
+    ss["transition_ms"] = _safe_int(ss.get("transition_ms"), 900, 150, 5000)
     if ss["transition"] not in VALID_TRANSITIONS:
         ss["transition"] = "crossfade"
     if ss["fit_mode"] not in VALID_FIT_MODES:
@@ -249,27 +271,29 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         ss["date_format"] = "medium"
     ss["show_caption"] = bool(ss.get("show_caption", True))
     ss["include_videos"] = bool(ss.get("include_videos", True))
-    ss["video_volume"] = max(0, min(100, int(ss.get("video_volume", 50))))
+    ss["video_volume"] = _safe_int(ss.get("video_volume"), 50, 0, 100)
 
     dp = merged["display_power"]
     dp["schedule_enabled"] = bool(dp.get("schedule_enabled", True))
     dp["on_time"] = _validate_hhmm(dp.get("on_time", "07:00"), "07:00")
     dp["off_time"] = _validate_hhmm(dp.get("off_time", "22:30"), "22:30")
     days = dp.get("active_days", [0, 1, 2, 3, 4, 5, 6])
-    dp["active_days"] = sorted({int(d) for d in days if isinstance(d, int) and 0 <= d <= 6})
+    if not isinstance(days, list):
+        days = [0, 1, 2, 3, 4, 5, 6]
+    dp["active_days"] = sorted({int(d) for d in days if isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= 6})
     if dp["backend"] not in VALID_POWER_BACKENDS:
         dp["backend"] = "auto"
     if dp.get("manual_override") not in (None, "on", "off"):
         dp["manual_override"] = None
 
     cache = merged["cache"]
-    cache["target_width"] = max(320, min(3840, int(cache.get("target_width", 1920))))
-    cache["target_height"] = max(240, min(2160, int(cache.get("target_height", 1080))))
-    cache["jpeg_quality"] = max(50, min(98, int(cache.get("jpeg_quality", 88))))
+    cache["target_width"] = _safe_int(cache.get("target_width"), 1920, 320, 3840)
+    cache["target_height"] = _safe_int(cache.get("target_height"), 1080, 240, 2160)
+    cache["jpeg_quality"] = _safe_int(cache.get("jpeg_quality"), 88, 50, 98)
 
     cal = merged["calendar"]
     cal["enabled"] = bool(cal.get("enabled", False))
-    cal["size_percent"] = max(15, min(50, int(cal.get("size_percent", 30))))
+    cal["size_percent"] = _safe_int(cal.get("size_percent"), 30, 15, 50)
     if cal.get("landscape_position") not in VALID_CAL_LANDSCAPE_POS:
         cal["landscape_position"] = "right"
     if cal.get("portrait_position") not in VALID_CAL_PORTRAIT_POS:
@@ -278,7 +302,7 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
         cal["week_start"] = "sunday"
     if cal.get("font_family") not in VALID_CAL_FONTS:
         cal["font_family"] = "sans"
-    cal["font_size"] = max(70, min(150, int(cal.get("font_size", 100))))
+    cal["font_size"] = _safe_int(cal.get("font_size"), 100, 70, 150)
     if cal.get("font_weight") not in VALID_CAL_FONT_WEIGHTS:
         cal["font_weight"] = "normal"
     if cal.get("font_style") not in VALID_CAL_FONT_STYLES:
@@ -286,7 +310,7 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     cal["text_color"] = _validate_hex_color(cal.get("text_color"), "#f0f4fa")
     cal["accent_color"] = _validate_hex_color(cal.get("accent_color"), "#4f8cff")
     cal["background_color"] = _validate_hex_color(cal.get("background_color"), "#0e131c")
-    cal["background_opacity"] = max(30, min(100, int(cal.get("background_opacity", 95))))
+    cal["background_opacity"] = _safe_int(cal.get("background_opacity"), 95, 30, 100)
     cal["show_week_numbers"] = bool(cal.get("show_week_numbers", False))
     cal["show_adjacent_days"] = bool(cal.get("show_adjacent_days", True))
     cal["highlight_weekends"] = bool(cal.get("highlight_weekends", True))
@@ -317,9 +341,9 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     w["location"] = str(w.get("location", "")).strip()[:160]
     if w.get("units") not in VALID_WEATHER_UNITS:
         w["units"] = "imperial"
-    w["refresh_interval_hours"] = max(1, min(4, int(w.get("refresh_interval_hours", 1))))
+    w["refresh_interval_hours"] = _safe_int(w.get("refresh_interval_hours"), 1, 1, 4)
     w["show_forecast"] = bool(w.get("show_forecast", True))
-    w["forecast_days"] = max(1, min(7, int(w.get("forecast_days", 5))))
+    w["forecast_days"] = _safe_int(w.get("forecast_days"), 5, 1, 7)
 
     cur_f = w.get("current_fields") if isinstance(w.get("current_fields"), dict) else {}
     w["current_fields"] = {
@@ -340,7 +364,7 @@ def sanitize_config(cfg: dict[str, Any]) -> dict[str, Any]:
     upd["branch"] = branch_clean if branch_clean and ".." not in branch_clean else "main"
     upd["auto_check"] = bool(upd.get("auto_check", True))
     upd["auto_update"] = bool(upd.get("auto_update", False))
-    raw_upd_hours = int(upd.get("check_interval_hours", 24))
+    raw_upd_hours = _safe_int(upd.get("check_interval_hours"), 24, 1, 720)
     if raw_upd_hours <= 48:
         upd["check_interval_hours"] = 24
     elif raw_upd_hours <= 336:
